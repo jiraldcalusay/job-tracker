@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --ink: #171b24; --muted: #5c6474; --line: #dde2ec;
+    --field: #ffffff; --accent: #2563eb; --accent-hover: #1d4ed8; --accent-ink: #ffffff; --accent-soft: #e4edfd;
+    --info-bg: #ecf2fd; --info-ink: #1f3d78; --warn-bg: #fff4d9; --warn-ink: #6b4a00;
+    --err-bg: #fdeceb; --err-ink: #8f1d17; --ok-bg: #e4edfd; --ok-ink: #1e40af;
+    --radius: 14px; --shadow: 0 1px 2px rgba(16, 20, 32, .06), 0 6px 20px rgba(16, 20, 32, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1116; --card: #171a21; --ink: #e4e7ee; --muted: #979fb0; --line: #292f3b;
+      --field: #11141a; --accent: #60a5fa; --accent-hover: #93c5fd; --accent-ink: #08101d; --accent-soft: #19263f;
+      --info-bg: #17243d; --info-ink: #b9cdf5; --warn-bg: #33290f; --warn-ink: #f1d38c;
+      --err-bg: #3a1c1b; --err-ink: #f4b6b2; --ok-bg: #13213b; --ok-ink: #bfdbfe;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  body.busy { cursor: progress; }
+  .wrap { max-width: 660px; margin: 0 auto; padding: 22px 16px 56px; }
+  [hidden] { display: none !important; }
+
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 21px; line-height: 1.2; margin: 0; letter-spacing: -.01em; display: flex; align-items: center; gap: 9px; }
+  h1 .logo { width: 30px; height: 30px; color: var(--accent); display: inline-grid; place-items: center; flex: none; }
+  h1 .logo svg { width: 100%; height: 100%; fill: currentColor; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .sub { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+  .muted { color: var(--muted); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin-top: 14px; }
+  .label, .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; }
+
+  input, select, textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--field);
+    border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; height: 42px; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea { height: auto; min-height: 64px; padding: 10px 12px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type="date"] { padding-right: 8px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; padding: 0 16px;
+    border-radius: 10px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer;
+    text-decoration: none; white-space: nowrap; transition: background .15s, border-color .15s;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn.ghost:hover { border-color: var(--muted); }
+  .btn.small { height: 34px; padding: 0 12px; font-size: 13.5px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+  .opts { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: 12px; font-size: 13.5px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); }
+  .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+  .msg { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; border-radius: 10px; padding: 10px 12px; margin-top: 12px; font-size: 14px; background: var(--accent-soft); }
+  .msg .msg-text { flex: 1 1 240px; }
+  .msg.info { background: var(--info-bg); color: var(--info-ink); }
+  .msg.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .msg.err { background: var(--err-bg); color: var(--err-ink); }
+  .msg.ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .msg.loading { background: transparent; color: var(--muted); padding-left: 0; }
+  .msg .linkish { color: inherit; font-weight: 600; }
+  #notices .msg:first-child { margin-top: 0; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; margin-top: 2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .added { display: flex; gap: 14px; align-items: flex-start; }
+  .added .tick { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--ok-bg); display: grid; place-items: center; }
+  .added .tick svg { width: 20px; height: 20px; stroke: var(--ok-ink); }
+  .added .where { font-size: 13px; color: var(--ok-ink); font-weight: 600; margin: 0; }
+  .added .what { font-size: 17px; font-weight: 650; margin: 2px 0 0; }
+  .added .meta { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+  .context { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 12px; }
+  .grid .span2 { grid-column: 1 / -1; }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .row { flex-direction: column; } .row .btn { width: 100%; } }
+  .req { color: var(--err-ink); }
+
+  .recent { list-style: none; margin: 0; padding: 0; }
+  .recent li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .recent li:first-child { border-top: 0; padding-top: 0; }
+  .r-main { min-width: 0; display: flex; flex-direction: column; }
+  .r-title { font-weight: 600; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.r-title:hover { text-decoration: underline; }
+  .r-co { color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+  .pill { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .r-date { font-size: 12px; color: var(--muted); }
+
+  details.card > summary { cursor: pointer; font-weight: 650; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; margin-right: 4px; }
+  details.card[open] > summary::before { transform: rotate(45deg); }
+  .steps { margin: 12px 0 0; padding-left: 20px; }
+  .steps li { margin: 8px 0; }
+  .bm {
+    display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 999px; margin: 4px 0;
+    background: var(--accent); color: var(--accent-ink); font-weight: 650; text-decoration: none; cursor: grab;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, .3);
+  }
+  .bm::before { content: "+"; font-size: 17px; line-height: 1; }
+  .bm:active { cursor: grabbing; }
+  kbd { font: 12px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; }
+  #bmCode { height: 70px; font: 12px/1.4 ui-monospace, Consolas, monospace; margin-top: 10px; }
+  .fine { font-size: 13px; color: var(--muted); }
+  h3 { font-size: 14px; margin: 18px 0 4px; }
+  #appUrlBox { font: 12.5px ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M10 4H29a3 3 0 0 1 0 6h-4v13a3 3 0 0 1-3 3h-3V10h-2v9a8.5 8.5 0 0 1-17 0a3 3 0 0 1 6 0a2.5 2.5 0 0 0 5 0V10h-1a3 3 0 0 1 0-6Z"/></svg></span>Job Tracker</h1>
+      <p class="sub" id="where">Connecting to your sheet&hellip;</p>
+    </div>
+    <a id="sheetLink" class="btn ghost small" href="#" target="_blank" rel="noopener" hidden>Open sheet &#8599;</a>
+  </header>
+  <div id="setupMsg" class="msg" hidden></div>
+
+  <section class="card" aria-labelledby="addHeading">
+    <form id="urlForm" autocomplete="off">
+      <label class="label" id="addHeading" for="url">Job link</label>
+      <div class="row">
+        <input id="url" type="text" inputmode="url" spellcheck="false" placeholder="Paste a job posting link">
+        <button class="btn primary" type="submit" data-busy>Get details</button>
+      </div>
+    </form>
+    <div class="opts">
+      <label class="check"><input type="checkbox" id="autoAdd"> Add automatically when company and title are found</label>
+      <button type="button" class="linkish" id="manualBtn">Add manually</button>
+    </div>
+    <div id="msg" class="msg" role="status" aria-live="polite" hidden></div>
+  </section>
+
+  <section class="card" id="result" hidden aria-live="polite">
+    <div class="added">
+      <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <div>
+        <p class="where" id="addedWhere"></p>
+        <p class="what" id="addedTitle"></p>
+        <p class="meta" id="addedMeta"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn ghost small" id="openRow" href="#" target="_blank" rel="noopener">Open in sheet &#8599;</a>
+      <button type="button" class="btn ghost small" id="undoBtn" data-busy>Undo</button>
+    </div>
+    <div id="resultMsg" class="msg" hidden></div>
+    <p class="fine" id="closeHint" hidden>Done. You can close this window.</p>
+  </section>
+
+  <section class="card" id="review" hidden>
+    <div id="notices"></div>
+    <p class="context" id="context" hidden></p>
+    <form id="jobForm" autocomplete="off" novalidate>
+      <div class="grid">
+        <div class="field span2"><label for="f-title">Job Title <span class="req">*</span></label><input id="f-title" name="title" required></div>
+        <div class="field span2"><label for="f-company">Company <span class="req">*</span></label><input id="f-company" name="company" required></div>
+        <div class="field"><label for="f-source">Source</label><input id="f-source" name="source" list="sourceList"></div>
+        <div class="field"><label for="f-salary">Salary Range</label><input id="f-salary" name="salary" placeholder="&#8369;60,000 &ndash; &#8369;80,000"></div>
+        <div class="field span2"><label for="f-link">Job Posting Link</label><input id="f-link" name="link" inputmode="url" spellcheck="false"></div>
+        <div class="field"><label for="f-dateApplied">Date Applied</label><input id="f-dateApplied" name="dateApplied" type="date"></div>
+        <div class="field"><label for="f-status">Status</label><div id="statusHolder"><input id="f-status" name="status" list="statusList"></div></div>
+        <div class="field"><label for="f-contactPerson">Contact Person</label><input id="f-contactPerson" name="contactPerson"></div>
+        <div class="field"><label for="f-contactEmail">Contact Email</label><input id="f-contactEmail" name="contactEmail" type="email" spellcheck="false"></div>
+        <div class="field"><label for="f-interviewDate">Interview Date</label><input id="f-interviewDate" name="interviewDate" type="date"></div>
+        <div class="field span2"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes" rows="2"></textarea></div>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn primary" id="addBtn" data-busy>Add to sheet</button>
+        <button type="button" class="btn ghost" id="clearBtn">Clear</button>
+      </div>
+      <div id="reviewMsg" class="msg" hidden></div>
+    </form>
+    <datalist id="sourceList"><option value="Jobstreet"><option value="Indeed"><option value="LinkedIn"></datalist>
+    <datalist id="statusList"></datalist>
+  </section>
+
+  <section class="card" id="recentCard" hidden>
+    <h2>Recently added</h2>
+    <ol class="recent" id="recent"></ol>
+  </section>
+
+  <details class="card" id="bmCard">
+    <summary>One-click tracking for JobStreet and Indeed</summary>
+    <p class="fine">JobStreet and Indeed block servers from reading their pages, so a pasted link can&rsquo;t fill in the details. These read the job straight from the page you have open instead.</p>
+    <h3>Job Tracker extension (Chrome, Edge)</h3>
+    <p class="fine">The extension keeps its own job list. To also send its jobs to this sheet, open Job Tracker &rarr; <b>Settings</b> &rarr; <b>Google Sheets</b> and paste this address:</p>
+    <div class="row" id="extRow">
+      <input id="appUrlBox" readonly spellcheck="false" aria-label="Job Tracker address for the extension">
+      <button type="button" class="btn ghost" id="copyUrl">Copy</button>
+    </div>
+    <div id="extMsg" class="msg" hidden></div>
+    <h3>Track job bookmark (nothing to install)</h3>
+    <div id="bmSteps">
+      <ol class="steps">
+        <li>Show your bookmarks bar: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac: <kbd>&#8984;</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>).</li>
+        <li>Drag this button onto the bar: <a class="bm" id="bm" href="#">Track job</a></li>
+        <li>Open any job posting and click <b>Track job</b>. A small window adds the row.</li>
+      </ol>
+      <p class="fine">Can&rsquo;t drag it? <button type="button" class="linkish" id="copyBm">Copy the bookmark address</button>, add a new bookmark named &ldquo;Track job&rdquo;, and paste it as the URL.</p>
+      <textarea id="bmCode" readonly hidden aria-label="Bookmark address"></textarea>
+      <div id="bmMsg" class="msg" hidden></div>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var BOOT = <?!= bootJson ?>;
+
+  var FIELDS = ['title', 'company', 'source', 'salary', 'link', 'dateApplied', 'status', 'contactPerson', 'contactEmail', 'interviewDate', 'notes'];
+  var setup = null;    /* from getSetup() */
+  var current = null;  /* last result from the server */
+  var force = false;   /* next add ignores the duplicate warning */
+  var busy = false;
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var store = {
+    get: function (key, fallback) {
+      try { var v = localStorage.getItem('jobtracker.' + key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+    },
+    set: function (key, value) { try { localStorage.setItem('jobtracker.' + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+  };
+
+  function h(tag, attrs) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) if (arguments[i] != null && arguments[i] !== false) node.append(arguments[i]);
+    return node;
+  }
+
+  function today() {
+    var d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  function server(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fn].apply(runner, args);
+    });
+  }
+
+  function errorText(e) {
+    return String((e && e.message) || e || 'Something went wrong.').replace(/^(Exception|Error):\s*/, '');
+  }
+
+  function banner(box, kind, text, actions) {
+    box.replaceChildren();
+    box.hidden = !text;
+    box.className = 'msg' + (kind ? ' ' + kind : '');
+    if (!text) return;
+    if (kind === 'loading') box.append(h('span', { class: 'spin', 'aria-hidden': 'true' }));
+    box.append(h('span', { class: 'msg-text' }, text));
+    (actions || []).forEach(function (a) { box.append(h('button', { type: 'button', class: 'linkish', onclick: a.run }, a.label)); });
+  }
+  function say(kind, text) { banner($('#msg'), kind, text); }
+
+  function setBusy(on) {
+    busy = on;
+    document.body.classList.toggle('busy', on);
+    document.querySelectorAll('[data-busy]').forEach(function (b) { b.disabled = on; });
+  }
+
+  var autoAdd = function () { return $('#autoAdd').checked; };
+  var statusDefault = function () { return (setup && setup.status.default) || BOOT.defaultStatus; };
+  var isWebLink = function (s) { return /^https?:\/\//i.test(s || ''); };
+
+  /* ---------------------------------------------------------------- form */
+
+  function renderStatus() {
+    var old = $('#jobForm').elements.status;
+    var value = (old && old.value) || '';
+    var options = setup ? setup.status.options : [BOOT.defaultStatus];
+    var ctrl;
+    if (setup && setup.status.strict) {
+      ctrl = h('select', { id: 'f-status', name: 'status' });
+      options.forEach(function (o) { ctrl.append(h('option', { value: o }, o)); });
+    } else {
+      ctrl = h('input', { id: 'f-status', name: 'status', list: 'statusList', autocomplete: 'off' });
+      $('#statusList').replaceChildren.apply($('#statusList'), options.map(function (o) { return h('option', { value: o }); }));
+    }
+    $('#statusHolder').replaceChildren(ctrl);
+    setValue(ctrl, value || statusDefault());
+  }
+
+  function setValue(el, v) {
+    if (el.tagName === 'SELECT' && v && !Array.prototype.some.call(el.options, function (o) { return o.value === v; })) {
+      el.append(h('option', { value: v }, v));
+    }
+    el.value = v;
+  }
+
+  function fillForm(job) {
+    var f = $('#jobForm');
+    FIELDS.forEach(function (k) {
+      var el = f.elements[k];
+      if (!el) return;
+      var v = job[k] || '';
+      if (k === 'dateApplied' && !v) v = today();
+      if (k === 'status' && !v) v = statusDefault();
+      setValue(el, v);
+    });
+    var context = [job.location, job.workType].filter(Boolean).join(' · ');
+    $('#context').textContent = context;
+    $('#context').hidden = !context;
+  }
+
+  function readForm() {
+    var f = $('#jobForm');
+    var job = {};
+    FIELDS.forEach(function (k) { job[k] = f.elements[k] ? String(f.elements[k].value || '').trim() : ''; });
+    if (current && current.job) {
+      job.location = current.job.location || '';
+      job.workType = current.job.workType || '';
+    }
+    return job;
+  }
+
+  /* ------------------------------------------------------------- results */
+
+  function handle(res) {
+    say('', '');
+    if (res.status === 'added') showAdded(res);
+    else showReview(res);
+  }
+
+  function showReview(res) {
+    current = res;
+    force = !!res.duplicate;
+    var job = res.job || {};
+    fillForm(job);
+    var list = $('#notices');
+    list.replaceChildren();
+    var note = function (kind, text) { var box = h('div'); banner(box, kind, text); list.append(box); };
+    var n = res.notice;
+    if (n && n.kind === 'blocked') {
+      note('info', n.site + ' doesn’t let servers read its job pages, so the link alone can’t fill this in. ' +
+        'Open the job and click your Track job bookmark (setup is at the bottom of this page), or type the details here.');
+    } else if (n && n.kind === 'error') {
+      note('warn', n.message + ' Type the details here instead.');
+    } else if (!res.complete) {
+      var missing = ['title', 'company'].filter(function (k) { return !job[k]; }).map(function (k) { return k === 'title' ? 'job title' : 'company'; });
+      if (missing.length) note('warn', 'Couldn’t find the ' + missing.join(' or ') + ' on that page. Please fill it in.');
+    }
+    if (res.duplicate) {
+      var d = res.duplicate;
+      note('warn', 'Already in your sheet: row ' + d.row + ', ' + [d.title, d.company].filter(Boolean).join(' at ') +
+        (d.status ? ' (' + d.status + ')' : '') + '.');
+    }
+    $('#addBtn').textContent = res.duplicate ? 'Add anyway' : 'Add to sheet';
+    banner($('#reviewMsg'), '', '');
+    $('#result').hidden = true;
+    $('#review').hidden = false;
+    var f = $('#jobForm');
+    var empty = ['title', 'company'].filter(function (k) { return !f.elements[k].value; })[0];
+    (empty ? f.elements[empty] : $('#addBtn')).focus();
+  }
+
+  function showAdded(res) {
+    current = res;
+    force = false;
+    var j = res.job;
+    var a = res.added;
+    $('#review').hidden = true;
+    $('#addedWhere').textContent = 'Added to row ' + a.row + (setup && setup.tableName ? ' of ' + setup.tableName : '');
+    $('#addedTitle').textContent = j.title || j.company;
+    $('#addedMeta').textContent = [j.title ? j.company : '', j.salary, j.source].filter(Boolean).join(' · ');
+    $('#openRow').href = a.rowUrl;
+    $('#closeHint').hidden = !BOOT.prefill;
+    banner($('#resultMsg'), '', '');
+    $('#result').hidden = false;
+    $('#url').value = '';
+    if (res.recent) renderRecent(res.recent);
+  }
+
+  function renderRecent(list) {
+    var items = (list || []).map(function (r) {
+      var title = r.title || '(no title)';
+      return h('li', {},
+        h('div', { class: 'r-main' },
+          isWebLink(r.link) ? h('a', { class: 'r-title', href: r.link, target: '_blank', rel: 'noopener' }, title) : h('span', { class: 'r-title' }, title),
+          h('span', { class: 'r-co' }, r.company || '')),
+        h('div', { class: 'r-side' },
+          r.status ? h('span', { class: 'pill' }, r.status) : null,
+          h('span', { class: 'r-date' }, r.dateApplied || '')));
+    });
+    $('#recent').replaceChildren.apply($('#recent'), items);
+    $('#recentCard').hidden = !items.length;
+  }
+
+  /* ------------------------------------------------------------- actions */
+
+  function getDetails(ev) {
+    if (ev) ev.preventDefault();
+    if (busy) return;
+    var value = $('#url').value.trim();
+    if (!value) { $('#url').focus(); return; }
+    $('#result').hidden = true;
+    $('#review').hidden = true;
+    say('loading', 'Getting the job details…');
+    setBusy(true);
+    server('fetchJob', value, autoAdd(), today())
+      .then(handle)
+      .catch(function (e) { say('err', errorText(e)); })
+      .then(function () { setBusy(false); });
+  }
+
+  function fromBookmarklet(raw) {
+    /* review=1 (the extension's "Review before adding") always shows the form first */
+    var auto = autoAdd() && !BOOT.review;
+    say('loading', auto ? 'Adding the job to your sheet…' : 'Loading the job details…');
+    setBusy(true);
+    server('prepareJob', raw, auto, today())
+      .then(handle)
+      .catch(function (e) { say('err', errorText(e)); })
+      .then(function () { setBusy(false); });
+  }
+
+  function addFromForm(ev) {
+    if (ev) ev.preventDefault();
+    if (busy) return;
+    var f = $('#jobForm');
+    if (!f.reportValidity()) return;
+    setBusy(true);
+    banner($('#reviewMsg'), 'loading', 'Adding to your sheet…');
+    server('addJob', readForm(), force)
+      .then(handle)
+      .catch(function (e) { banner($('#reviewMsg'), 'err', errorText(e)); })
+      .then(function () { setBusy(false); });
+  }
+
+  function undo() {
+    if (busy || !current || !current.added) return;
+    var res = current;
+    setBusy(true);
+    banner($('#resultMsg'), 'loading', 'Removing the row…');
+    server('undoAdd', res.added.undo)
+      .then(function (r) {
+        if (r.recent) renderRecent(r.recent);
+        showReview({ status: 'review', job: res.job, complete: true });
+        var box = h('div');
+        banner(box, 'info', 'Removed row ' + r.row + '. Change anything you like and add it again, or clear.');
+        $('#notices').prepend(box);
+      })
+      .catch(function (e) { banner($('#resultMsg'), 'err', errorText(e)); })
+      .then(function () { setBusy(false); });
+  }
+
+  function clearAll() {
+    current = null;
+    force = false;
+    $('#jobForm').reset();
+    $('#notices').replaceChildren();
+    banner($('#reviewMsg'), '', '');
+    $('#review').hidden = true;
+    say('', '');
+    $('#url').value = '';
+    $('#url').focus();
+  }
+
+  /* -------------------------------------------------------------- setup */
+
+  function loadSetup() {
+    server('getSetup')
+      .then(function (s) {
+        setup = s;
+        $('#where').textContent = s.tableName
+          ? 'Rows go to the “' + s.tableName + '” table on ' + s.sheetName
+          : 'Rows go to the ' + s.sheetName + ' sheet';
+        $('#sheetLink').href = s.sheetUrl;
+        $('#sheetLink').hidden = false;
+        renderStatus();
+        $('#sourceList').replaceChildren.apply($('#sourceList'), s.sources.map(function (x) { return h('option', { value: x }); }));
+        renderRecent(s.recent);
+        if (s.missing.length) {
+          var names = { company: 'Company', title: 'Job Title', link: 'Job Posting Link' };
+          banner($('#setupMsg'), 'warn', 'Your table has no ' + s.missing.map(function (m) { return names[m]; }).join(' or ') +
+            ' column, so that detail won’t be saved.');
+        }
+      })
+      .catch(function (e) {
+        $('#where').textContent = 'Couldn’t open your sheet';
+        banner($('#setupMsg'), 'err', errorText(e));
+      });
+  }
+
+  function setupBookmarklet() {
+    if (!BOOT.appUrl || !BOOT.bookmarklet) {
+      var later = 'Deploy this script as a web app (Deploy > New deployment > Web app) to get your Track job button and the extension address.';
+      $('#bmSteps').replaceChildren(h('p', { class: 'fine' }, later));
+      $('#extRow').hidden = true;
+      return;
+    }
+    $('#appUrlBox').value = BOOT.appUrl;
+    $('#copyUrl').addEventListener('click', function () {
+      copyText($('#appUrlBox'), $('#extMsg'), 'Copied. In Job Tracker, open Settings > Google Sheets and paste it.',
+        'Couldn’t copy automatically. Select the address above and copy it.');
+    });
+    var href = 'javascript:' + encodeURIComponent('void((' + BOOT.bookmarklet + ')(' + JSON.stringify(BOOT.appUrl) + '))');
+    var a = $('#bm');
+    a.setAttribute('href', href);
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      banner($('#bmMsg'), 'info', 'Drag the button to your bookmarks bar instead of clicking it here. Then click it on any job posting.');
+    });
+    $('#bmCode').value = href;
+    $('#copyBm').addEventListener('click', function () {
+      copyText($('#bmCode'), $('#bmMsg'), 'Copied. Add a bookmark named “Track job” and paste this as its URL.',
+        'Couldn’t copy automatically. Copy the text below, then add it as a bookmark’s URL.');
+    });
+    var card = $('#bmCard');
+    card.open = store.get('bmOpen', true);
+    card.addEventListener('toggle', function () { store.set('bmOpen', card.open); });
+  }
+
+  /* Copy a field's text; if the browser won't allow it, show the field selected instead. */
+  function copyText(field, msgBox, okText, failText) {
+    var done = function (ok) {
+      if (!ok) { field.hidden = false; field.focus(); field.select(); }
+      banner(msgBox, ok ? 'ok' : 'warn', ok ? okText : failText);
+    };
+    var fallback = function () {
+      var wasHidden = field.hidden;
+      field.hidden = false;
+      field.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      field.hidden = ok && wasHidden;
+      done(ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(field.value).then(function () { done(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* --------------------------------------------------------------- start */
+
+  function init() {
+    var auto = $('#autoAdd');
+    auto.checked = store.get('autoAdd', true);
+    auto.addEventListener('change', function () { store.set('autoAdd', auto.checked); });
+    $('#urlForm').addEventListener('submit', getDetails);
+    $('#url').addEventListener('paste', function () {
+      setTimeout(function () { if (/https?:\/\//i.test($('#url').value)) getDetails(); }, 0);
+    });
+    $('#jobForm').addEventListener('submit', addFromForm);
+    $('#jobForm').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addFromForm(e);
+    });
+    $('#clearBtn').addEventListener('click', clearAll);
+    $('#manualBtn').addEventListener('click', function () {
+      say('', '');
+      $('#result').hidden = true;
+      showReview({ status: 'review', job: {}, complete: true });
+    });
+    $('#undoBtn').addEventListener('click', undo);
+
+    setupBookmarklet();
+    renderStatus();
+    loadSetup();
+    if (BOOT.prefill) fromBookmarklet(BOOT.prefill);
+    else if (BOOT.url) { $('#url').value = BOOT.url; getDetails(); }
+    else $('#url').focus();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

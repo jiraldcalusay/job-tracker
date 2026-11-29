@@ -1,0 +1,23 @@
+/* Job Tracker extension: toolbar popup. Shared colors and controls are in base.css. */
+body { width: 340px; padding: 14px; background: var(--bg); }
+.pop-head { display: flex; align-items: center; gap: 9px; margin: 2px 2px 14px; }
+.pop-head h1 { font-size: 15px; font-weight: 600; }
+.count { margin-left: auto; font-size: 12px; color: var(--text-2); padding: 2px 8px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.btn.big { height: 38px; font-size: 14px; }
+#addMsg { margin-top: 10px; }
+.card { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.row label { font-size: 13.5px; color: var(--text); cursor: pointer; }
+.row p { margin: 1px 0 0; font-size: 12px; color: var(--text-3); }
+.last { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.last-text { display: flex; flex-direction: column; min-width: 0; }
+.last-text .label { font-size: 11.5px; color: var(--text-3); }
+.last-text b { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lastMeta { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+#openApp { margin-top: 10px; }
+#openApp .icon { width: 14px; height: 14px; color: var(--text-3); }
+.tips { list-style: none; margin: 12px 0 0; padding: 0 2px; display: grid; gap: 6px; font-size: 12px; color: var(--text-3); }
+.tips li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tips .keys { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.tips b { font-weight: 500; color: var(--text-2); }

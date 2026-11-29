@@ -1,0 +1,20 @@
+{
+  "name": "job-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Add job postings (JobStreet, Indeed, LinkedIn, company sites) to a Google Sheets table in one click.",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "build:extension": "node scripts/build-extension.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "link": "node scripts/link.mjs",
+    "push": "clasp push --force",
+    "deploy": "clasp push --force && clasp create-deployment --description \"Job Tracker\"",
+    "redeploy": "clasp push --force && clasp update-deployment"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1",
+    "geist": "^1.9.2",
+    "jsdom": "^31.0.1"
+  }
+}

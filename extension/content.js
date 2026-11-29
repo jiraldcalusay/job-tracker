@@ -1,0 +1,66 @@
+/**
+ * Job Tracker extension: content script on job sites.
+ *
+ * When you click an Apply button, it reads the job from the page right away
+ * (before the site moves on to its application form) and hands it to the
+ * extension, which adds it to your list if "Add jobs when I click Apply" is
+ * on. extractor.js (loaded first) provides trackJobBookmarklet_().
+ */
+
+/* "Apply", "Apply now", "Apply with Indeed", "Quick apply", "Easy Apply", "Apply on company site", ... */
+var JOB_TRACKER_APPLY_TEXT = /^(easy |quick |1-click |one-click |express )?apply( now| here| online| today)?( (with|using)( your)? (indeed|linkedin|seek|jobstreet|jobsdb|resume|cv)( apply| resume| profile)?| for (this|the) (job|position|role)| on (the )?(company|employer)('s)? (site|website)| on company site| externally)?$/i;
+/* Known Apply buttons: SEEK/JobStreet, Indeed, LinkedIn */
+var JOB_TRACKER_APPLY_MARKERS = '[data-automation="job-detail-apply"], #indeedApplyButton, .jobs-apply-button';
+/* "Apply" inside menus and search filters is not a job application */
+var JOB_TRACKER_NOT_HERE = '[role="menu"], [role="listbox"], form[role="search"], [data-automation*="filter" i], [data-testid*="filter" i]';
+/* in a pop-up a bare "Apply" applies settings or filters, but "Apply now" or "Apply with Indeed" are real */
+var JOB_TRACKER_POPUP = '[role="dialog"], [aria-modal="true"]';
+var JOB_TRACKER_CLICKABLE = 'a, button, [role="button"], input[type="submit"], input[type="button"]';
+var jobTrackerLastSent = 0;
+
+/** The Apply button or link that `target` is part of, or null. */
+function jobTrackerApplyButton(target) {
+  var el = target && target.closest ? target.closest(JOB_TRACKER_CLICKABLE) : null;
+  if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true' || el.closest(JOB_TRACKER_NOT_HERE)) return null;
+  if (el.matches(JOB_TRACKER_APPLY_MARKERS)) return el;
+  var popup = !!el.closest(JOB_TRACKER_POPUP);
+  var labels = [el.innerText, el.textContent, el.value, el.getAttribute('aria-label'), el.getAttribute('title')];
+  if (/(^|\.)linkedin\.com$/i.test(window.location.hostname) && /^\/jobs\//.test(window.location.pathname)) {
+    /* New LinkedIn buttons include an external-link SVG label, or identify the
+       action as "Apply to <job title>" instead of using the old button class. */
+    var plain = el.cloneNode(true);
+    Array.prototype.forEach.call(plain.querySelectorAll('svg, img, [aria-hidden="true"]'), function (n) { n.remove(); });
+    labels.push(plain.textContent);
+    if (!popup && /^(?:easy\s+)?apply\s+to\s+.+/i.test(el.getAttribute('aria-label') || '')) return el;
+  }
+  for (var i = 0; i < labels.length; i++) {
+    var label = String(labels[i] || '').replace(/\(.*?\)/g, ' ').replace(/,?\s*opens (in )?(a )?new (tab|window)/i, ' ').replace(/[\s​]+/g, ' ').trim();
+    if (label && label.length <= 40 && JOB_TRACKER_APPLY_TEXT.test(label) && !(popup && /^apply$/i.test(label))) return el;
+  }
+  return null;
+}
+
+/** What was clicked: the button or link, even when it is part of a web component (shadow DOM). */
+function jobTrackerTarget(e) {
+  var path = e.composedPath ? e.composedPath() : [];
+  for (var i = 0; i < path.length; i++) {
+    if (path[i].nodeType === 1 && path[i].matches(JOB_TRACKER_CLICKABLE)) return path[i];
+  }
+  return e.target;
+}
+
+/** Read the job and tell the extension. Returns the message it sent (or null). */
+function jobTrackerOnClick(target) {
+  if (!jobTrackerApplyButton(target) || Date.now() - jobTrackerLastSent < 4000) return null;
+  var job = null;
+  /* if this frame can't show the job, the extension reads the page as the right-click menu does */
+  try { job = trackJobBookmarklet_(); } catch (e) { /* job stays null */ }
+  jobTrackerLastSent = Date.now();
+  var msg = { type: 'apply-clicked', job: job };
+  try { chrome.runtime.sendMessage(msg); } catch (e) { /* the extension was reloaded; this page needs a refresh */ }
+  return msg;
+}
+
+/* at the window, so a page that stops the click on its way can't hide it */
+window.addEventListener('click', function (e) { if (e.isTrusted) jobTrackerOnClick(jobTrackerTarget(e)); }, true);
+window.addEventListener('auxclick', function (e) { if (e.isTrusted && e.button === 1) jobTrackerOnClick(jobTrackerTarget(e)); }, true);

@@ -1,0 +1,348 @@
+/**
+ * Bookmarklet.js: the "Track job" button.
+ *
+ * Apps Script never runs this function. doGet() sends its source to the page,
+ * which turns it into a javascript: bookmark you drag to your bookmarks bar.
+ * Clicked on a job posting, it reads the details from the page you already
+ * have open (so JobStreet's and Indeed's Cloudflare bot checks don't matter)
+ * and opens the Job Tracker window with them.
+ *
+ * The browser extension runs the same function (copied to extension/extractor.js
+ * by `npm run build:extension`) without an APP_URL, and gets the details back.
+ *
+ * Rules for this function: it must be fully self-contained (it is copied into
+ * other sites' pages) and use only block comments (it travels inside a URL).
+ *
+ * Where it looks, best first, per site:
+ *  - JobStreet / JobsDB / SEEK: data-automation attributes (job-detail-title,
+ *    advertiser-name, job-detail-salary, ...), then window.SEEK_REDUX_DATA,
+ *    then the page title "<title> Job in <place> - Jobstreet".
+ *  - Indeed: the current layout (data-testid="vj-job-title", the employer's
+ *    /cmp/ link, the text right after the title), then the older
+ *    jobsearch-JobInfoHeader / inlineHeader-* markup, then the page title
+ *    "<title> - <place> - Indeed.com".
+ *  - LinkedIn: the job "top card", or the details around the open job's Apply
+ *    button in search results, then the title "<title> | <company> | LinkedIn".
+ *  - Any site: schema.org JobPosting data (JSON-LD), which most company career
+ *    pages and applicant-tracking systems publish.
+ * When none of these gives a salary, a labelled one in the job description is used
+ * ("Salary:", "Salary range:", "Pay:", "Compensation:", ...; see payIn).
+ */
+function trackJobBookmarklet_(APP_URL) {
+  var d = document;
+  var loc = window.location;
+  var host = loc.hostname.toLowerCase().replace(/^www\./, '');
+  var isBoard = /(^|\.)(jobstreet|jobsdb|seek|indeed|linkedin|glassdoor)\./.test(host);
+  var MONEY = /(₱|PHP|Php|\bP(?=\d{1,3},\d{3})|\$|USD|SGD|RM|MYR|Rp|IDR|HKD|฿|THB|AUD|NZD|€|EUR|£|GBP|₹|INR|¥)\s?\d/;
+  var NOISE = /^([\d.,\s★☆()]+|.*out of 5.*|.*\breviews?\b.*|-?\s*job post|new|hiring|urgently hiring|actively hiring|easy apply|apply( now)?( on company site)?|save|saved|share|report( job)?|follow|view all jobs|verified)$/i;
+
+  var clean = function (s) { return String(s == null ? '' : s).replace(/[\s​]+/g, ' ').trim(); };
+  var text = function (el) { return el ? clean(el.innerText || el.textContent) : ''; };
+  var q = function (sel, root) { try { return (root || d).querySelector(sel); } catch (e) { return null; } };
+  var first = function (sels, root) {
+    for (var i = 0; i < sels.length; i++) {
+      var el = q(sels[i], root);
+      if (el && text(el)) return el;
+    }
+    return null;
+  };
+  var meta = function (n) {
+    var m = q('meta[property="' + n + '"]') || q('meta[name="' + n + '"]');
+    return m ? clean(m.getAttribute('content')) : '';
+  };
+  var follows = function (a, b) { return a !== b && !a.contains(b) && !!(a.compareDocumentPosition(b) & 4); };
+  /* first element matching one of `sels` that comes after `el`, searching outward from `el` */
+  var after = function (el, sels, levels) {
+    for (var box = el, i = 0; box && i < (levels || 6); box = box.parentElement, i++) {
+      for (var s = 0; s < sels.length; s++) {
+        var all;
+        try { all = box.querySelectorAll(sels[s]); } catch (e) { continue; }
+        for (var j = 0; j < all.length; j++) {
+          var t = text(all[j]);
+          if (t && !NOISE.test(t) && follows(el, all[j])) return all[j];
+        }
+      }
+    }
+    return null;
+  };
+  /* visible text pieces after `start` and before `stop`, in page order; `noButtons` skips buttons' text */
+  var textsBetween = function (root, start, stop, max, noButtons) {
+    var out = [];
+    var walker = d.createTreeWalker(root, 4);
+    var n;
+    while ((n = walker.nextNode()) && out.length < max) {
+      if (start && (start.contains(n) || !(start.compareDocumentPosition(n) & 4))) continue;
+      if (stop && (stop.contains(n) || (stop.compareDocumentPosition(n) & 4))) break;
+      if (noButtons && n.parentNode.closest('button, [role="button"]')) continue;
+      var parent = n.parentNode ? n.parentNode.nodeName : '';
+      var t = clean(n.nodeValue);
+      if (t && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(parent)) out.push(t);
+    }
+    return out;
+  };
+  /* smallest ancestor of `el` that also holds `other`, else `levels` steps up */
+  var boxOf = function (el, other, levels) {
+    var box = el;
+    if (other) {
+      while (box && !box.contains(other)) box = box.parentElement;
+      if (box) return box;
+      box = el;
+    }
+    for (var i = 0; i < levels && box.parentElement; i++) box = box.parentElement;
+    return box;
+  };
+  var salaryIn = function (texts) {
+    for (var i = 0; i < texts.length; i++) if (MONEY.test(texts[i]) && texts[i].length < 90) return texts[i];
+    return '';
+  };
+  /* A labelled amount in written text, e.g. "Salary Range: 50,000 to 60,000 Php". It has to look
+     like money, so "13th month pay" or "overtime pay 125%" never count. */
+  var payIn = function (s) {
+    /* `s` has single spaces (clean). Entities stay as they are: Job.js decodes them. */
+    var amt = /(?:(?:PHP|USD|SGD|AUD|P(?=\d)|[₱$€£]|&#8369;) ?)?\d+(?:,\d{3})*(?:\.\d+)?(?: ?[km](?![a-z]))?(?: ?(?:PHP|USD))?/.source;
+    var re = new RegExp(/(?:(?:salary|compensation)(?: (?:range|package|rate))?|(?:base|hourly|pay) (?:pay|rate|range)|(?<!time |day |th )pay(?=:))(?: ?\([^)]*\))?(?: |is\b|of\b|[:=–-])*/.source +
+      '(' + /(?:(?:up to|from|starting at) )?/.source + amt + '(?:' + / ?(?:to |&ndash;|[–~-]) ?/.source + amt + ')?' +
+      /(?: ?(?:per |an? |\/) ?(?:hour|hr|day|week|month|mo|year|yr)\b)?/.source + ')', 'gi');
+    for (var m; (m = re.exec(s));) {
+      if (/^ ?(?:%|(?:st|nd|rd|th|million)\b)/.test(s.slice(re.lastIndex))) continue;
+      if (/[₱$€£&]|PHP|USD|SGD|AUD|\d,\d{3}|\dk|\d{4}/i.test(m[1])) return m[1];
+    }
+    return '';
+  };
+
+  var job = { v: 1, url: loc.href };
+  var fb = {};
+  var titleEl = null;
+  var descEl = null;
+
+  if (/(^|\.)(jobstreet|jobsdb|seek)\./.test(host)) {
+    var root = q('[data-automation="splitViewJobDetailsWrapper"]') || q('[data-automation="jobDetailsPage"]') || d;
+    var da = function (name) { return q('[data-automation="' + name + '"]', root); };
+    titleEl = da('job-detail-title');
+    job.title = text(titleEl);
+    job.company = text(da('advertiser-name'));
+    job.location = text(da('job-detail-location'));
+    job.workType = text(da('job-detail-work-type'));
+    job.salary = text(da('job-detail-salary'));
+    descEl = da('jobAdDetails');
+    try {
+      var r = window.SEEK_REDUX_DATA.jobdetails.result.job;
+      job.title = job.title || clean(r.title);
+      job.company = job.company || clean(r.advertiser && r.advertiser.name);
+      job.salary = job.salary || clean(r.salary && r.salary.label);
+      job.location = job.location || clean(r.location && r.location.label);
+      job.workType = job.workType || clean(r.workTypes && r.workTypes.label);
+    } catch (e) { /* not on this page */ }
+    var m = /^(.*?)\s+Job in\s+(.*?)\s+-\s+[^-]+$/i.exec(meta('og:title') || d.title);
+    if (m) { fb.title = m[1]; fb.location = m[2]; }
+  } else if (/(^|\.)indeed\./.test(host)) {
+    var onViewJob = /\/viewjob/.test(loc.pathname);
+    titleEl = first(['[data-testid="vj-job-title"]', '[data-testid="jobsearch-JobInfoHeader-title"]', '.jobsearch-JobInfoHeader-title',
+      '#jobsearch-ViewjobPaneWrapper h1', '#jobsearch-ViewjobPaneWrapper h2']);
+    if (!titleEl && onViewJob) titleEl = first(['[data-testid*="job-title" i]', 'h1']);
+    descEl = first(['#jobDetailsSection .simple-job-description-html', '.simple-job-description-html', '#jobDescriptionText']);
+    if (titleEl) {
+      job.title = text(titleEl);
+      job.company = text(after(titleEl, ['[data-testid="inlineHeader-companyName"]', '[data-company-name="true"]',
+        '[data-testid*="companyname" i]', '[data-testid*="company-name" i]', 'a[href*="/cmp/"]']));
+      job.location = text(after(titleEl, ['[data-testid="inlineHeader-companyLocation"]', '[data-testid="job-location"]',
+        '[data-testid*="companylocation" i]', '[data-testid*="job-location" i]']));
+      var texts = textsBetween(boxOf(titleEl, descEl, 5), titleEl, descEl, 150);
+      if (!job.company) {
+        for (var i = 0; i < texts.length && !job.company; i++) if (texts[i].length > 1 && !NOISE.test(texts[i])) job.company = texts[i];
+      }
+      job.salary = salaryIn(texts);
+    }
+    if (onViewJob) {
+      var t = d.title.replace(/\s*[-|]\s*Indeed(\.com)?\s*$/i, '');
+      var k = t.lastIndexOf(' - ');
+      fb.title = k > 0 ? t.slice(0, k) : t;
+      if (k > 0) fb.location = t.slice(k + 3);
+    }
+  } else if (/(^|\.)linkedin\.com$/.test(host)) {
+    var visible = function (el) {
+      for (var p = el; p && p.nodeType === 1; p = p.parentElement) {
+        if (p.hidden || p.getAttribute('aria-hidden') === 'true') return false;
+        var style = window.getComputedStyle(p);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+      }
+      return true;
+    };
+    var linkedinFirst = function (selectors) {
+      for (var i = 0; i < selectors.length; i++) {
+        var matches = d.querySelectorAll(selectors[i]);
+        for (var j = 0; j < matches.length; j++) if (text(matches[j]) && visible(matches[j])) return matches[j];
+      }
+      return null;
+    };
+    titleEl = linkedinFirst(['.job-details-jobs-unified-top-card__job-title', '.jobs-unified-top-card__job-title', '.top-card-layout__title', '.topcard__title']);
+    job.title = text(titleEl);
+    job.company = text(linkedinFirst(['.job-details-jobs-unified-top-card__company-name', '.jobs-unified-top-card__company-name',
+      '.topcard__org-name-link', '.top-card-layout__second-subline a']));
+    /* Anchor new layouts to Apply and its nearby title/company. */
+    var linkedinPanel = null;
+    var labelOf = function (el) {
+      var copy = el.cloneNode(true);
+      Array.prototype.forEach.call(copy.querySelectorAll('svg, img, [aria-hidden="true"]'), function (n) { n.remove(); });
+      return text(copy);
+    };
+    /* "About the job" marks the open job when there is no Apply button (after applying, or closed) */
+    var about = null;
+    for (var walker = d.createTreeWalker(d.documentElement, 4), node; !about && (node = walker.nextNode());) {
+      if (/^\s*about th(e|is) job\s*$/i.test(node.nodeValue) && visible(node.parentElement)) about = node.parentElement;
+    }
+    if (!job.title || !job.company) {
+      var actions = Array.prototype.slice.call(d.querySelectorAll('button, a, [role="button"], input[type="submit"]')).concat(about || []);
+      for (var a = 0; a < actions.length && !linkedinPanel; a++) {
+        var action = actions[a];
+        var atAbout = action === about; /* tried last: Apply is the closer anchor */
+        if (!atAbout) {
+          if (action.closest('[role="menu"], [role="listbox"], [role="dialog"], form[role="search"], li, [role="listitem"]') || !visible(action)) continue;
+          var label = labelOf(action) || clean(action.value);
+          if (!/^(easy\s+)?apply(?:\s+now|\s+on\s+(?:the\s+)?company\s+(?:site|website))?$/i.test(label) &&
+              !/^(?:easy\s+)?apply\s+to\s+.+/i.test(action.getAttribute('aria-label') || '')) continue;
+        }
+        for (var box = action.parentElement, level = 0; box && box !== d.body && level < 20; box = box.parentElement, level++) {
+          if (box.matches('li, [role="listitem"]')) break;
+          var companies = Array.prototype.filter.call(box.querySelectorAll('a[href*="/company/"], a[href*="/showcase/"]'), function (el) {
+            return text(el) && follows(el, action) && visible(el) && !/company (web)?site/i.test(text(el));
+          });
+          if (!companies.length) continue;
+          var companyEl = companies[atAbout ? 0 : companies.length - 1];
+          var company = text(companyEl);
+          var otherCompany = companies.some(function (el) { return text(el) !== company; });
+          /* the job's own link is the surest title */
+          var jobLinks = Array.prototype.filter.call(box.querySelectorAll('a[href*="/jobs/view/"]'), function (el) {
+            return follows(companyEl, el) && follows(el, action) && visible(el) && labelOf(el);
+          });
+          var titleLink = jobLinks[0];
+          /* Crossing into the result list brings in other companies: stop before a filter's Easy
+             Apply label can be mistaken for a job's Apply action. From "About the job", which is
+             further away, links to other jobs mean the same; another company alone doesn't, when
+             the job's own link names the title. */
+          if (atAbout ? jobLinks.some(function (el) { return el.pathname !== titleLink.pathname; }) || (otherCompany && !titleLink) : otherCompany) break;
+          /* else a single heading near Apply; from "About the job", headings are other sections */
+          var headings = titleLink ? [titleLink] : atAbout ? [] : Array.prototype.filter.call(box.querySelectorAll('h1, h2, h3, [role="heading"]'), function (el) {
+            var value = text(el);
+            return value && value !== company && !NOISE.test(value) &&
+              !/^(jobs\b|about\b|your profile\b|similar\b|recommended\b|meet\b)/i.test(value) &&
+              !el.closest('li, [role="listitem"], a[href*="/company/"]') && follows(el, action) && visible(el);
+          });
+          var heading = headings.length === 1 ? headings[0] : null;
+          var title = heading ? labelOf(heading) : '';
+          /* Some layouts render the title as plain text immediately after the company. */
+          if (!title && !headings.length) {
+            var pieces = textsBetween(box, companyEl, action, 12, true).filter(function (value) {
+              return value !== company && !NOISE.test(value) && /\p{L}/u.test(value); /* not "…" or "·" */
+            });
+            if (pieces.length && pieces[0].length < 180 && !/^(\d|responses? managed|remote$|on-site$|hybrid$)/i.test(pieces[0])) title = pieces[0];
+          }
+          if (title) {
+            linkedinPanel = box;
+            titleEl = heading || (atAbout ? companyEl : null);
+            job.title = title;
+            job.company = company;
+            /* a page address without a job number: use the title's link */
+            if (titleLink && !/\/jobs\/view\/\d|currentJobId=\d/.test(loc.href)) job.url = titleLink.href;
+            break;
+          }
+        }
+      }
+    }
+    descEl = linkedinFirst(['#job-details', '.jobs-description__content', '.jobs-description-content__text', '.show-more-less-html__markup', '.description__text']);
+    if (!descEl && about) {
+      /* newer layouts: the section under "About the job" */
+      for (var up = about.parentElement; up !== d.body && text(up) === text(about);) up = up.parentElement;
+      if (up !== d.body) descEl = up;
+    }
+    descEl = descEl || linkedinFirst(['[data-testid=expandable-text-box]']);
+    if (titleEl) job.salary = salaryIn(textsBetween(boxOf(titleEl, descEl, 4), titleEl, descEl, 120));
+    /* Description pay labels, including trailing currency. */
+    if (!job.salary) {
+      /* Find pay inside the open job even when its description has no known
+         class or heading. Stop at the page boundary; reject result-card branches. */
+      var anchor = linkedinPanel || titleEl;
+      for (var area = anchor; area && area !== d.body && !job.salary; area = area.parentElement) {
+        var blocks = area.querySelectorAll('li, p, div, span, dd, iframe');
+        for (var b = 0; b < blocks.length && !job.salary; b++) {
+          var block = blocks[b];
+          if ((!anchor.contains(block) && !follows(anchor, block)) || block.closest('aside, nav, footer, [role="complementary"]')) continue;
+          var content = text(block);
+          if (block.tagName === 'IFRAME') {
+            try { content = text(block.contentDocument && block.contentDocument.body); } catch (e) { /* cross-origin frame */ }
+            if (!content && block.hasAttribute('srcdoc')) {
+              var template = d.createElement('template');
+              template.innerHTML = block.getAttribute('srcdoc');
+              Array.prototype.forEach.call(template.content.querySelectorAll('script, style, noscript'), function (el) { el.remove(); });
+              content = text(template.content);
+            }
+          }
+          var pay = payIn(content);
+          if (!pay || !visible(block)) continue;
+          var related = false;
+          for (var branch = block; branch && !branch.contains(anchor); branch = branch.parentElement) {
+            if (q('a[href*="/jobs/view/"], a[href*="currentJobId="]', branch)) { related = true; break; }
+          }
+          if (!related) job.salary = pay;
+        }
+      }
+    }
+    var parts = d.title.replace(/^\(\d+\+?\)\s*/, '').split(' | ');
+    if (/\/jobs\/view\//.test(loc.pathname) && parts.length >= 3) { fb.title = parts[0]; fb.company = parts[1]; }
+  }
+
+  /* schema.org JobPosting (JSON-LD): most company career pages and ATSs have it */
+  var find = function (o, depth) {
+    if (!o || typeof o !== 'object' || depth > 5) return null;
+    if (Array.isArray(o)) {
+      for (var i = 0; i < o.length; i++) { var hit = find(o[i], depth + 1); if (hit) return hit; }
+      return null;
+    }
+    var type = o['@type'];
+    if (type === 'JobPosting' || (Array.isArray(type) && type.indexOf('JobPosting') >= 0)) return o;
+    return find(o['@graph'], depth + 1) || find(o.mainEntity, depth + 1);
+  };
+  var ld = null;
+  var scripts = d.querySelectorAll('script[type="application/ld+json"]');
+  for (var s = 0; s < scripts.length && !ld; s++) {
+    try { ld = find(JSON.parse(scripts[s].textContent), 0); } catch (e) { /* skip broken JSON */ }
+  }
+  if (ld) {
+    var org = Array.isArray(ld.hiringOrganization) ? ld.hiringOrganization[0] : ld.hiringOrganization;
+    var place = Array.isArray(ld.jobLocation) ? ld.jobLocation[0] : ld.jobLocation;
+    job.posting = {
+      title: ld.title || ld.name,
+      hiringOrganization: org && typeof org === 'object' ? { name: org.name } : org,
+      baseSalary: ld.baseSalary,
+      estimatedSalary: ld.estimatedSalary,
+      jobLocation: place && place.address ? { address: { addressLocality: place.address.addressLocality, addressRegion: place.address.addressRegion } } : undefined,
+      jobLocationType: ld.jobLocationType,
+      employmentType: ld.employmentType,
+    };
+  }
+
+  /* last resort for career pages; job boards' generic titles are search pages, not jobs */
+  if (!isBoard) {
+    fb.title = fb.title || meta('og:title') || text(q('h1')) || clean(d.title);
+    fb.company = fb.company || meta('og:site_name');
+  }
+  job.fallback = fb;
+
+  var desc = descEl ? (descEl.innerText || descEl.textContent || '') : (ld && ld.description ? String(ld.description).replace(/<[^>]+>|&nbsp;/g, ' ') : '');
+  job.emails = (desc.match(/[A-Z0-9._%+-]+@[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,24}/gi) || []).slice(0, 5);
+  /* Neither the page's salary field nor its data states one (an estimate doesn't count): a labelled
+     salary in this job's description */
+  if (!/\d/.test(JSON.stringify([job.salary, ld && ld.baseSalary]))) job.salary = payIn(clean(desc)) || job.salary;
+
+  Object.keys(job).forEach(function (key) {
+    var v = job[key];
+    if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete job[key];
+  });
+  var payload = JSON.stringify(job);
+  if (payload.length > 6000) { delete job.posting; payload = JSON.stringify(job); }
+  /* called without an address (by the browser extension): just hand back what we read */
+  if (!APP_URL) return job;
+  var url = APP_URL + (APP_URL.indexOf('?') < 0 ? '?' : '&') + 'job=' + encodeURIComponent(payload);
+  var win = window.open(url, 'jobtracker', 'popup,width=560,height=860');
+  if (!win) window.alert('Job Tracker: your browser blocked the window. Allow pop-ups for this site, then click Track job again.');
+}

@@ -1,0 +1,9 @@
+node_modules/
+.clasprc.json
+.env
+
+# private working notes, tests and local test captures
+CLAUDE.md
+.claude/
+test/
+output/

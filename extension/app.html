@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Job Tracker</title>
+        <link rel="icon" href="icons/icon32.png" />
+        <link rel="stylesheet" href="base.css" />
+        <link rel="stylesheet" href="app.css" />
+    </head>
+    <body>
+        <header class="topbar">
+            <div class="brand">
+                <span class="logo" aria-hidden="true"></span
+                ><span>Job Tracker</span>
+            </div>
+            <div class="topbar-actions">
+                <button
+                    type="button"
+                    class="btn btn-ghost"
+                    id="helpBtn"
+                    aria-haspopup="dialog"
+                >
+                    <i data-icon="help"></i>How to add jobs
+                </button>
+                <button type="button" class="btn btn-ghost" id="settingsBtn">
+                    <i data-icon="settings"></i>Settings
+                </button>
+            </div>
+        </header>
+
+        <main class="page">
+            <div
+                class="alert warn update-bar"
+                id="updateBar"
+                role="status"
+                hidden
+            >
+                <i data-icon="alert"></i>
+                <span class="alert-text"
+                    ><b>An update is waiting.</b> Job sites still use the old
+                    version (the old card, old Apply detection) until Job
+                    Tracker reloads. Your saved jobs stay.</span
+                >
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="reloadExtension"
+                >
+                    Reload Job Tracker
+                </button>
+            </div>
+            <div class="toolbar">
+                <label class="search">
+                    <i data-icon="search"></i>
+                    <input
+                        id="search"
+                        type="search"
+                        placeholder="Search jobs"
+                        aria-label="Search jobs"
+                    />
+                </label>
+                <div
+                    class="filters"
+                    id="chips"
+                    role="group"
+                    aria-label="Filter by status"
+                ></div>
+                <div class="toolbar-actions">
+                    <div class="menu-wrap">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="viewBtn"
+                            aria-haspopup="true"
+                            aria-expanded="false"
+                        >
+                            <i data-icon="columns"></i>View<span
+                                class="count-badge"
+                                id="hiddenCount"
+                                hidden
+                            ></span
+                            ><i data-icon="chevronDown" class="caret"></i>
+                        </button>
+                        <div
+                            class="menu view-menu"
+                            id="viewMenu"
+                            role="group"
+                            aria-label="Table view"
+                            hidden
+                        >
+                            <div class="menu-head">
+                                <span>Columns</span
+                                ><button
+                                    type="button"
+                                    class="link-btn"
+                                    id="showAllColumns"
+                                    hidden
+                                >
+                                    Show all
+                                </button>
+                            </div>
+                            <div id="columnList"></div>
+                            <div class="menu-sep"></div>
+                            <div class="menu-row">
+                                <span>Row height</span>
+                                <div
+                                    class="segmented"
+                                    id="rowHeight"
+                                    role="group"
+                                    aria-label="Row height"
+                                >
+                                    <button
+                                        type="button"
+                                        data-rows="comfortable"
+                                    >
+                                        Comfortable
+                                    </button>
+                                    <button type="button" data-rows="compact">
+                                        Compact
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="menu-sep"></div>
+                            <button type="button" id="resetView">
+                                <i data-icon="reset"></i
+                                ><span>Reset table to default</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="menu-wrap">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="exportBtn"
+                            aria-haspopup="true"
+                            aria-expanded="false"
+                        >
+                            <i data-icon="download"></i>Export<i
+                                data-icon="chevronDown"
+                                class="caret"
+                            ></i>
+                        </button>
+                        <div class="menu" id="exportMenu" hidden>
+                            <button type="button" data-export="csv">
+                                <i data-icon="fileText"></i
+                                ><span>Download CSV</span>
+                            </button>
+                            <button type="button" data-export="xlsx">
+                                <i data-icon="fileSpreadsheet"></i
+                                ><span>Download Excel (.xlsx)</span>
+                            </button>
+                            <button type="button" data-export="copy">
+                                <i data-icon="copy"></i
+                                ><span>Copy rows for Google Sheets</span>
+                            </button>
+                            <button
+                                type="button"
+                                data-export="sheet"
+                                id="sendSheetItem"
+                                hidden
+                            >
+                                <i data-icon="sheet"></i
+                                ><span>Send to my Google Sheet</span>
+                            </button>
+                            <p class="menu-note" id="exportNote"></p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        id="importBtn"
+                    >
+                        <i data-icon="upload"></i>Import CSV
+                    </button>
+                    <input
+                        type="file"
+                        id="importFile"
+                        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+                        hidden
+                    />
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        id="manualBtn"
+                    >
+                        <i data-icon="plus"></i>Add manually
+                    </button>
+                </div>
+            </div>
+
+            <section class="table-card" aria-label="Jobs">
+                <div class="table-scroll" id="gridWrap">
+                    <table class="grid" id="grid">
+                        <colgroup id="cols"></colgroup>
+                        <thead>
+                            <tr id="headRow"></tr>
+                        </thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+                <div class="empty" id="empty" hidden></div>
+                <footer class="table-foot" id="tableFoot">
+                    <span id="countNote"></span>
+                    <span class="hint"
+                        >Click a cell to edit <span class="dot">&middot;</span>
+                        <kbd>Enter</kbd> save <span class="dot">&middot;</span>
+                        <kbd>Esc</kbd> cancel <span class="dot">&middot;</span>
+                        <kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd
+                        ><kbd>&rarr;</kbd> move</span
+                    >
+                </footer>
+            </section>
+        </main>
+
+        <div class="selection" id="selectionBar" hidden>
+            <span class="sel-count" id="selCount"></span>
+            <span class="sel-sep"></span>
+            <button
+                type="button"
+                id="selCopy"
+                aria-keyshortcuts="Control+C Meta+C"
+                title="Copy selected rows for Google Sheets (Ctrl+C / Cmd+C)"
+            >
+                <i data-icon="copy"></i>Copy for Sheets
+            </button>
+            <button type="button" id="selSheet" hidden>
+                <i data-icon="sheet"></i>Send to Sheet
+            </button>
+            <button
+                type="button"
+                id="selDelete"
+                class="danger"
+                aria-keyshortcuts="Delete"
+                title="Delete selected rows (Del)"
+            >
+                <i data-icon="trash"></i>Delete
+            </button>
+            <button
+                type="button"
+                id="selClear"
+                class="sel-x"
+                aria-label="Clear selection"
+                aria-keyshortcuts="Escape"
+                title="Clear selection (Esc)"
+            >
+                <i data-icon="x"></i>
+            </button>
+        </div>
+
+        <div class="toasts" id="toasts" aria-live="polite"></div>
+
+        <dialog id="helpDialog" class="wide" aria-labelledby="helpTitle">
+            <div class="dialog-head">
+                <h2 id="helpTitle">How to add jobs</h2>
+                <p>
+                    There are three ways. A job that&rsquo;s already in your
+                    list isn&rsquo;t added twice.
+                </p>
+                <button
+                    type="button"
+                    class="icon-btn dialog-x"
+                    data-close
+                    aria-label="Close"
+                >
+                    <i data-icon="x"></i>
+                </button>
+            </div>
+            <div class="dialog-body">
+                <ol class="steps">
+                    <li>
+                        <span class="step-icon"
+                            ><i data-icon="pointer"></i
+                        ></span>
+                        <div>
+                            <h3>
+                                Click Apply on a job site
+                                <span class="tag">Automatic</span>
+                            </h3>
+                            <p>
+                                Click the job&rsquo;s <b>Apply</b> button, such
+                                as <b>Apply with Indeed</b> or
+                                <b>Quick apply</b>. The job is saved, and a card
+                                in the bottom-right corner confirms it, with
+                                <b>Undo</b>.
+                            </p>
+                            <p class="alert warn" id="helpApplyOff" hidden>
+                                <span class="alert-text"
+                                    >This is turned off right now.</span
+                                ><button
+                                    type="button"
+                                    class="link-btn"
+                                    id="helpTurnOn"
+                                >
+                                    Turn it on
+                                </button>
+                            </p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-icon"><i data-icon="menu"></i></span>
+                        <div>
+                            <h3>
+                                Right-click a job page
+                                <span class="tag">Any website</span>
+                            </h3>
+                            <p>
+                                Open the job posting, right-click anywhere on
+                                the page, then choose
+                                <b>Job Tracker &rarr; Add this job</b>. You can
+                                also use the Job Tracker button in the browser
+                                toolbar, or press <kbd>Alt</kbd>
+                                <kbd>Shift</kbd> <kbd>J</kbd>.
+                            </p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-icon"><i data-icon="plus"></i></span>
+                        <div>
+                            <h3>Type it in yourself</h3>
+                            <p>
+                                Click <b>Add manually</b> above the table and
+                                fill in what you know.
+                            </p>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+            <div class="dialog-foot">
+                <button type="button" class="btn btn-primary" data-close>
+                    Got it
+                </button>
+            </div>
+        </dialog>
+
+        <dialog id="jobDialog" aria-labelledby="jobDialogTitle">
+            <form id="jobForm" method="dialog" autocomplete="off">
+                <div class="dialog-head">
+                    <h2 id="jobDialogTitle">Add a job</h2>
+                    <p>
+                        Fill in what you know. Everything can be changed later
+                        in the table.
+                    </p>
+                    <button
+                        type="button"
+                        class="icon-btn dialog-x"
+                        data-close
+                        aria-label="Close"
+                    >
+                        <i data-icon="x"></i>
+                    </button>
+                </div>
+                <div class="dialog-body">
+                    <div class="form-grid" id="jobFields"></div>
+                </div>
+                <div class="dialog-foot">
+                    <button type="button" class="btn btn-secondary" data-close>
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary" value="save">
+                        Add job
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="importDialog" aria-labelledby="importTitle">
+            <div class="dialog-head">
+                <h2 id="importTitle">Import jobs</h2>
+                <p id="importSummary"></p>
+                <button
+                    type="button"
+                    class="icon-btn dialog-x"
+                    data-close
+                    aria-label="Close"
+                >
+                    <i data-icon="x"></i>
+                </button>
+            </div>
+            <div class="dialog-foot">
+                <button type="button" class="btn btn-secondary" data-close>
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="importConfirm"
+                >
+                    Import
+                </button>
+            </div>
+        </dialog>
+
+        <dialog
+            id="settingsDialog"
+            class="wide"
+            aria-labelledby="settingsTitle"
+        >
+            <div class="dialog-head">
+                <h2 id="settingsTitle">Settings</h2>
+                <button
+                    type="button"
+                    class="icon-btn dialog-x"
+                    data-close
+                    aria-label="Close"
+                >
+                    <i data-icon="x"></i>
+                </button>
+            </div>
+            <div class="dialog-body settings">
+                <section>
+                    <h3>Adding jobs</h3>
+                    <div class="setting">
+                        <div class="setting-text">
+                            <label for="setAuto"
+                                >Add jobs when I click Apply</label
+                            >
+                            <p>
+                                On JobStreet, Indeed, LinkedIn and company
+                                career sites.
+                            </p>
+                        </div>
+                        <input type="checkbox" class="switch" id="setAuto" />
+                    </div>
+                    <div class="setting">
+                        <div class="setting-text">
+                            <label id="setStatusLabel" for="setStatus"
+                                >Status for new jobs</label
+                            >
+                            <p>You can change it for each job in the table.</p>
+                        </div>
+                        <button
+                            type="button"
+                            class="input select-btn"
+                            id="setStatus"
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                            aria-labelledby="setStatusLabel setStatusValue"
+                        >
+                            <span id="setStatusValue"></span
+                            ><i data-icon="chevronDown" class="caret"></i>
+                        </button>
+                    </div>
+                </section>
+                <section>
+                    <h3>Google Sheets <span class="tag">Optional</span></h3>
+                    <div id="sheetOff">
+                        <p class="desc">
+                            Also keep your jobs in a Google Sheet. Set up the
+                            Job Tracker web app for your sheet (see the README,
+                            &ldquo;Google Sheets&rdquo;), then paste its address
+                            here.
+                        </p>
+                        <form
+                            id="sheetForm"
+                            class="inline-form"
+                            autocomplete="off"
+                        >
+                            <input
+                                id="sheetUrl"
+                                class="input"
+                                type="text"
+                                spellcheck="false"
+                                placeholder="https://script.google.com/macros/s/&hellip;/exec"
+                                aria-label="Google Sheet web app address"
+                            />
+                            <button
+                                type="submit"
+                                class="btn btn-secondary"
+                                data-busy
+                            >
+                                Connect
+                            </button>
+                        </form>
+                    </div>
+                    <div id="sheetOn" hidden>
+                        <div class="connected">
+                            <i data-icon="checkCircle"></i
+                            ><span id="sheetStatus"></span>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label for="setSheetSync"
+                                    >Add each new job to the sheet</label
+                                >
+                                <p>Jobs already in the sheet are skipped.</p>
+                            </div>
+                            <input
+                                type="checkbox"
+                                class="switch"
+                                id="setSheetSync"
+                            />
+                        </div>
+                        <div class="inline-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="sheetSendAll"
+                                data-busy
+                            >
+                                <i data-icon="sheet"></i>Send all jobs now
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-ghost"
+                                id="sheetDisconnect"
+                            >
+                                Disconnect
+                            </button>
+                        </div>
+                    </div>
+                    <div id="sheetMsg" class="alert" hidden></div>
+                </section>
+                <section>
+                    <h3>Your data</h3>
+                    <div class="note">
+                        <i data-icon="info"></i>
+                        <p id="dataNote"></p>
+                    </div>
+                </section>
+            </div>
+            <div class="dialog-foot">
+                <button type="button" class="btn btn-primary" data-close>
+                    Done
+                </button>
+            </div>
+        </dialog>
+
+        <script src="icons.js"></script>
+        <script src="job.js"></script>
+        <script src="store.js"></script>
+        <script src="export.js"></script>
+        <script src="app.js"></script>
+    </body>
+</html>

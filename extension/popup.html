@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Job Tracker</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="pop-head">
+    <span class="logo" aria-hidden="true"></span>
+    <h1>Job Tracker</h1>
+    <span class="count" id="count"></span>
+  </header>
+
+  <button type="button" class="btn btn-primary btn-block big" id="addBtn"><i data-icon="plus"></i><span>Add this job</span></button>
+  <p id="addMsg" class="alert" hidden></p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="autoApply">Add jobs when I click Apply</label>
+        <p>On JobStreet, Indeed, LinkedIn and company sites</p>
+      </div>
+      <input type="checkbox" class="switch" id="autoApply">
+    </div>
+  </div>
+
+  <div id="last" class="card last" hidden>
+    <div class="last-text">
+      <span class="label">Last added</span>
+      <b id="lastTitle"></b>
+      <span id="lastMeta"></span>
+    </div>
+    <button type="button" class="btn btn-secondary small" id="undoBtn">Undo</button>
+  </div>
+
+  <button type="button" class="btn btn-secondary btn-block" id="openApp"><span>Open Job Tracker</span><i data-icon="external"></i></button>
+  <ul class="tips">
+    <li><span>Right-click a job page &rarr; <b>Job Tracker</b></span></li>
+    <li><span>Add the current job</span><span class="keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>J</kbd></span></li>
+  </ul>
+
+  <script src="icons.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
