@@ -10,27 +10,31 @@
         <link rel="stylesheet" href="app.css" />
     </head>
     <body>
-        <header class="topbar">
-            <div class="brand">
-                <span class="logo" aria-hidden="true"></span
-                ><span>Job Tracker</span>
-            </div>
-            <div class="topbar-actions">
-                <button
-                    type="button"
-                    class="btn btn-ghost"
-                    id="helpBtn"
-                    aria-haspopup="dialog"
-                >
-                    <i data-icon="help"></i>How to add jobs
-                </button>
-                <button type="button" class="btn btn-ghost" id="settingsBtn">
-                    <i data-icon="settings"></i>Settings
-                </button>
-            </div>
-        </header>
-
-        <main class="page">
+        <!-- stays at the top while the page scrolls; app.js measures it, so the headings stick below it -->
+        <div class="app-head" id="appHead">
+            <header class="topbar">
+                <div class="brand">
+                    <span class="logo" aria-hidden="true"></span
+                    ><span>Job Tracker</span>
+                </div>
+                <div class="topbar-actions">
+                    <button
+                        type="button"
+                        class="btn btn-ghost"
+                        id="helpBtn"
+                        aria-haspopup="dialog"
+                    >
+                        <i data-icon="help"></i>How to add jobs
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-ghost"
+                        id="settingsBtn"
+                    >
+                        <i data-icon="settings"></i>Settings
+                    </button>
+                </div>
+            </header>
             <div
                 class="alert warn update-bar"
                 id="updateBar"
@@ -80,6 +84,7 @@
                         hidden
                     ></div>
                 </div>
+                <span class="count-note" id="countNote"></span>
                 <div class="toolbar-actions">
                     <!-- only on app.html?dev -->
                     <button
@@ -98,12 +103,10 @@
                             aria-haspopup="true"
                             aria-expanded="false"
                         >
-                            <i data-icon="columns"></i>View<span
-                                class="count-badge"
-                                id="hiddenCount"
-                                hidden
-                            ></span
-                            ><i data-icon="chevronDown" class="caret"></i>
+                            <i data-icon="columns"></i>View<i
+                                data-icon="chevronDown"
+                                class="caret"
+                            ></i>
                         </button>
                         <div
                             class="menu view-menu"
@@ -211,9 +214,11 @@
                     </button>
                 </div>
             </div>
+        </div>
 
-            <section class="table-card" aria-label="Jobs">
-                <div class="table-scroll" id="gridWrap">
+        <main class="page">
+            <section class="job-table" aria-label="Jobs">
+                <div id="gridWrap">
                     <table class="grid" id="grid">
                         <colgroup id="cols"></colgroup>
                         <thead>
@@ -224,7 +229,6 @@
                 </div>
                 <div class="empty" id="empty" hidden></div>
                 <footer class="table-foot" id="tableFoot">
-                    <span id="countNote"></span>
                     <span class="hint"
                         >Click a cell to edit <span class="dot">&middot;</span>
                         <kbd>Enter</kbd> save <span class="dot">&middot;</span>
@@ -245,7 +249,8 @@
                 aria-keyshortcuts="Control+C Meta+C"
                 title="Copy selected rows for Google Sheets (Ctrl+C / Cmd+C)"
             >
-                <i data-icon="copy"></i>Copy for Sheets
+                <i data-icon="copy"></i>Copy
+                <kbd aria-hidden="true">Ctrl+C</kbd>
             </button>
             <button type="button" id="selSheet" hidden>
                 <i data-icon="sheet"></i>Send to Sheet
@@ -258,6 +263,7 @@
                 title="Delete selected rows (Del)"
             >
                 <i data-icon="trash"></i>Delete
+                <kbd aria-hidden="true">Del</kbd>
             </button>
             <button
                 type="button"

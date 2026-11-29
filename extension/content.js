@@ -51,10 +51,12 @@ function jobTrackerTarget(e) {
 
 /** Read the job and tell the extension. Returns the message it sent (or null). */
 function jobTrackerOnClick(target) {
-  if (!jobTrackerApplyButton(target) || Date.now() - jobTrackerLastSent < 4000) return null;
+  var applyButton = jobTrackerApplyButton(target);
+  if (!applyButton || Date.now() - jobTrackerLastSent < 4000) return null;
   var job = null;
-  /* if this frame can't show the job, the extension reads the page as the right-click menu does */
-  try { job = trackJobBookmarklet_(); } catch (e) { /* job stays null */ }
+  /* the button tells which job it is; if this frame can't show the job, the extension reads the
+     page as the right-click menu does */
+  try { job = trackJobBookmarklet_('', applyButton); } catch (e) { /* job stays null */ }
   jobTrackerLastSent = Date.now();
   var msg = { type: 'apply-clicked', job: job };
   try { chrome.runtime.sendMessage(msg); } catch (e) { /* the extension was reloaded; this page needs a refresh */ }

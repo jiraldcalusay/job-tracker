@@ -5,22 +5,26 @@ A Chrome / Edge extension that saves the jobs you apply to on JobStreet, Indeed,
 ## What you get
 
 **Saving jobs**
-- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows it, with its status and **Undo**.
+- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows its title and company, with **Undo**. If Apply takes you to the application in a new tab, even on the company's own site, the card shows there too. On pages browsers keep extensions out of, such as PDFs, a desktop notification says it instead.
 - **Right-click** a job page: **Job Tracker > Add this job**.
 - The toolbar button, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or **Add manually** on the Job Tracker page.
 
-Each job gets the company, job title, source, a clean link (e.g. `https://ph.jobstreet.com/job/88412345`), the salary (`₱60,000 – ₱80,000`), today's date, the status `Waiting for response`, and the first email address in the description, if any. Jobs you already saved aren't added twice, even from a different link to the same posting.
+Each job gets the company, job title, source, a clean link (e.g. `https://ph.jobstreet.com/job/88412345`), the salary (`₱60,000 – ₱80,000`), the work setup (On-site, Remote or Hybrid), today's date, the status `Waiting for response`, and the first email address in the description, if any. Jobs you already saved aren't added twice, even from a different link to the same posting. That needs a job number in the link: on JobStreet it's taken from the job's own **Quick apply** button, so a job open in a panel over the results is recognised correctly.
 
 The salary comes from the site's salary field. When there isn't one, a labelled line in the job description is used, such as *Salary Range: 50,000 to 60,000 Php* (also **Salary:**, **Pay:**, **Compensation:** and the like). Unlabelled amounts are left out, and things like "13th month pay" aren't mistaken for a salary.
 
+**Work Setup** comes from what the posting says, in this order: the site's own label (such as *Hybrid work*), its location (*Makati City (Hybrid)*), a labelled line in the description (*Work Set-up: Hybrid*, *Work Arrangement: WFH*), the page's job data, the title (*Developer (Remote)*, *Developer - Full Onsite*), or a clear phrase in the description (*full onsite*, *permanent WFH*, *hybrid set-up*). When it says none of these, or the description says different things, the cell is left blank for you to pick. Saved jobs with a blank cell are filled in from their saved location or title after an update that reads these better.
+
 **The Job Tracker page** (toolbar button > **Open Job Tracker**)
-- An editable table with the same columns as the old sheet. The table starts with status and dates first.
+- An editable table with the columns of the old sheet, plus **Work Setup** beside Salary Range.
+- The top bar, the bar with search and the buttons, the column headings, the checkboxes and the footer with the keyboard shortcuts stay in place while you scroll. The page itself scrolls, not a box around the table, so when the columns are wider than the window, the sideways scrollbar is at the bottom of the window.
 - Click a cell to edit it; <kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> and the arrow keys move between cells.
 - Arrange the columns like in a spreadsheet: **drag a heading** to move a column, **drag its right edge** to resize it, or **double-click the edge** to fit the column to what's in it (up to 800 pixels). <kbd>Esc</kbd> cancels a drag. Your layout is remembered.
-- The **last column** fills the rest of the table, so it has no edge to drag. To change its width, move it left, resize it, then move it back.
-- **Click a status** to choose another from a menu of colored labels.
+- The **last column** fills the rest of the window until you drag or double-click its right edge. After that it keeps that width and the table ends there (to widen it past the window, hold the mouse at the window's side). **View > Reset table to default** makes it fill again.
+- **Click a status** to choose another from a menu of colored labels. **Work Setup** works the same way: On-site, Remote, Hybrid or Not set.
+- **Right-click a row** for **Copy** (rows to paste into Google Sheets) and **Delete** (with Undo). On a checked row they apply to every checked row. The <kbd>Menu</kbd> key or <kbd>Shift</kbd>+<kbd>F10</kbd> opens it from a cell. Right-clicking a link keeps the browser's own menu, for opening or copying the link.
 - The **View** menu hides or shows columns, switches between comfortable and compact rows, and resets the table. Hidden columns are still searched and still exported.
-- Search, a status filter (a dropdown beside the search box that shows how many jobs each status has), sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears at the bottom.
+- Search, a status filter (a dropdown beside the search box that shows how many jobs each status has, with the number of jobs shown next to it), sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears above the footer. The bar also shows the keyboard shortcuts.
 - With rows selected, <kbd>Esc</kbd> clears the selection and <kbd>Delete</kbd> deletes the selected rows, with **Undo** available. These shortcuts leave cell editing and dialogs to handle their own keys.
 - **How to add jobs** (top bar, next to Settings) explains every way to save a job.
 - Light and dark mode follow your system setting. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
@@ -49,7 +53,7 @@ Nothing is sent anywhere unless you connect a Google Sheet (below).
 ## What the extension can access
 
 - **Job sites** (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, Greenhouse, Lever, Workday, SmartRecruiters, Workable, Ashby): to notice Apply clicks and read jobs.
-- **Other sites**: only the page you right-click or use the toolbar button on.
+- **All other websites**: only to show the card on the page Apply takes you to, often a company's own site. Those pages aren't read; Job Tracker reads one only when you right-click it or use the toolbar button there.
 - **script.google.com** and **localhost**: only for the optional Google Sheet connection.
 
 ## Optional: Google Sheets
@@ -58,9 +62,9 @@ The simple ways need no setup:
 - **Export > Download CSV**, then in Google Sheets **File > Import > Upload**, as a new sheet.
 - **Export > Copy rows for Google Sheets**, then click cell A1 of an empty sheet and paste.
 
-Both start with the column headings and follow the column order of your table, hidden columns included. To add to a sheet that already has jobs, paste below its last row and delete the pasted headings; its columns need to be in the same order.
+Both start with the column headings and follow the column order of your table, hidden columns included. To add to a sheet that already has jobs, paste below its last row and delete the pasted headings; its columns need to be in the same order. That includes **Work Setup**: give an older sheet a column of that name in the same place first.
 
-To have jobs added to a sheet automatically, set up the Job Tracker web app (a small Google Apps Script attached to the sheet). Then in Job Tracker open **Settings > Google Sheets**, paste its address, and turn on **Also add each new job to the sheet**. **Send all jobs to the sheet now** copies everything, skipping jobs already there. The web app writes into your **Job Updates** table, so the table keeps its formatting and dropdowns.
+To have jobs added to a sheet automatically, set up the Job Tracker web app (a small Google Apps Script attached to the sheet). Then in Job Tracker open **Settings > Google Sheets**, paste its address, and turn on **Also add each new job to the sheet**. **Send all jobs to the sheet now** copies everything, skipping jobs already there. The web app writes into your **Job Updates** table, so the table keeps its formatting and dropdowns. It fills the columns the table has, matched by name, so add a **Work Setup** column to get that too.
 
 ### Set up the web app (about 10 minutes)
 
@@ -90,6 +94,7 @@ The web app page also works on its own, e.g. on a phone: paste a link, add jobs 
 ## Troubleshooting
 
 - **Clicking Apply did nothing.** Check that **Add jobs when I click Apply** is on (Settings, or the toolbar button). Job pages that were open while you reloaded the extension work without a refresh; if one still does nothing, refresh it. The right-click menu works either way.
+- **No card on a company's site.** Reload Job Tracker if it offers to, and check that its **Site access** is **On all sites** (`chrome://extensions` > Job Tracker > **Details**). For pages browsers keep extensions out of, such as PDFs, you get a desktop notification instead: allow your browser's notifications in Windows **Settings > System > Notifications**, with **Do not disturb** off.
 - **The card on job sites or the Apply button doesn't match this guide.** After the files change, Chrome keeps running the old version on job sites until the extension is reloaded, while the Job Tracker page already looks new. The page then shows **Reload Job Tracker**: click it (your jobs stay), or click **Reload** for Job Tracker in `chrome://extensions`.
 - **LinkedIn says "No job details on this page".** Reload Job Tracker in `chrome://extensions`, then refresh LinkedIn and open a job in the details panel before using Apply or the right-click menu. The reader supports the search-results view as well as individual job pages, including jobs you've already applied to (no Apply button): it then works from the job's **About the job** section, so let that section load first.
 - **A saved job is missing its salary.** After reloading the extension and refreshing the posting, use **Job Tracker > Add this job** again. If the page supplies a salary and the saved salary is empty, the existing row is updated and the card says **Salary added to saved job**. An existing salary and your other saved fields are kept.

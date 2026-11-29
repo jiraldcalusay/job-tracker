@@ -107,6 +107,7 @@ function jtJobsFromCsv(text) {
     });
     job.dateApplied = jtImportDate(job.dateApplied);
     job.interviewDate = jtImportDate(job.interviewDate);
+    if (job.workSetup) job.workSetup = workSetup_(job.workSetup) || job.workSetup; /* "WFH" is Remote */
     return job;
   }).filter(function (j) { return j.company || j.title || j.link; });
   return { jobs: jobs, columns: Object.keys(map.fieldCol).length };
@@ -123,7 +124,7 @@ function jtXlsx(jobs, sheetName, fields) {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
   var col = function (i) { return String.fromCharCode(65 + i); };
-  var widths = { company: 32, title: 30, source: 12, link: 40, salary: 22, dateApplied: 13, status: 22, contactPerson: 20, contactEmail: 28, interviewDate: 14, notes: 40 };
+  var widths = { company: 32, title: 30, source: 12, link: 40, salary: 22, dateApplied: 13, status: 22, contactPerson: 20, contactEmail: 28, interviewDate: 14, notes: 40, workSetup: 13 };
   var last = col(fields.length - 1);
   var rows = [];
   rows.push('<row r="1">' + fields.map(function (f, i) {

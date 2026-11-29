@@ -16,8 +16,10 @@
  *
  * Where it looks, best first, per site:
  *  - JobStreet / JobsDB / SEEK: data-automation attributes (job-detail-title,
- *    advertiser-name, job-detail-salary, ...), then window.SEEK_REDUX_DATA,
- *    then the page title "<title> Job in <place> - Jobstreet".
+ *    advertiser-name, job-detail-salary, ...) of the job being read: around the
+ *    clicked Apply button (`clicked`), else in a pop-up over the page, else the
+ *    open job; its number from its Apply or title link. Then
+ *    window.SEEK_REDUX_DATA, then the page title "<title> Job in <place> - Jobstreet".
  *  - Indeed: the current layout (data-testid="vj-job-title", the employer's
  *    /cmp/ link, the text right after the title), then the older
  *    jobsearch-JobInfoHeader / inlineHeader-* markup, then the page title
@@ -29,7 +31,7 @@
  * When none of these gives a salary, a labelled one in the job description is used
  * ("Salary:", "Salary range:", "Pay:", "Compensation:", ...; see payIn).
  */
-function trackJobBookmarklet_(APP_URL) {
+function trackJobBookmarklet_(APP_URL, clicked) {
   var d = document;
   var loc = window.location;
   var host = loc.hostname.toLowerCase().replace(/^www\./, '');
@@ -96,6 +98,12 @@ function trackJobBookmarklet_(APP_URL) {
     for (var i = 0; i < texts.length; i++) if (MONEY.test(texts[i]) && texts[i].length < 90) return texts[i];
     return '';
   };
+  /* the job's own work setup badge ("Remote", "Hybrid work", "On-site") or "(Hybrid)" */
+  var setupOf = function (texts) {
+    var parts = texts.join(' · ').split(/\s*[·•|]\s*/);
+    for (var i = 0; i < parts.length; i++) if (/^(remote|hybrid|on-?site)( work)?$|\((remote|hybrid|on-?site)\)/i.test(parts[i])) return parts[i];
+    return '';
+  };
   /* A labelled amount in written text, e.g. "Salary Range: 50,000 to 60,000 Php". It has to look
      like money, so "13th month pay" or "overtime pay 125%" never count. */
   var payIn = function (s) {
@@ -116,10 +124,25 @@ function trackJobBookmarklet_(APP_URL) {
   var titleEl = null;
   var descEl = null;
 
-  if (/(^|\.)(jobstreet|jobsdb|seek)\./.test(host)) {
-    var root = q('[data-automation="splitViewJobDetailsWrapper"]') || q('[data-automation="jobDetailsPage"]') || d;
+  var seek = /(^|\.)(jobstreet|jobsdb|seek)\./.test(host);
+  if (seek) {
+    var dialog = '[role="dialog"], [aria-modal="true"]';
+    var root = null;
+    for (var at = clicked; at && at !== d.body && !root; at = at.parentElement) {
+      if (q('[data-automation="job-detail-title"]', at) || at.matches(dialog)) root = at;
+    }
+    if (!root) {
+      var over = q('[role="dialog"] [data-automation="job-detail-title"], [aria-modal="true"] [data-automation="job-detail-title"]');
+      root = over ? over.closest(dialog) : q('[data-automation="splitViewJobDetailsWrapper"]') || q('[data-automation="jobDetailsPage"]') || d;
+    }
+    var popup = root.closest && root.closest(dialog);
     var da = function (name) { return q('[data-automation="' + name + '"]', root); };
     titleEl = da('job-detail-title');
+    /* Its job number: the address may name the job behind a pop-up, or no job (a home page) */
+    var own = (clicked && clicked.closest && clicked.closest('a[href*="/job/"]')) || q('a[data-automation="job-detail-apply"][href*="/job/"]', root) ||
+      (titleEl && (titleEl.closest('a[href*="/job/"]') || q('a[href*="/job/"]', titleEl)));
+    var id = own && (/\/job\/(\d{5,})/.exec(own.getAttribute('href')) || [])[1];
+    if (id) job.url = loc.protocol + '//' + loc.host + '/job/' + id;
     job.title = text(titleEl);
     job.company = text(da('advertiser-name'));
     job.location = text(da('job-detail-location'));
@@ -128,13 +151,15 @@ function trackJobBookmarklet_(APP_URL) {
     descEl = da('jobAdDetails');
     try {
       var r = window.SEEK_REDUX_DATA.jobdetails.result.job;
+      if (id && r.id && String(r.id) !== id) r = {}; /* left over from another job */
       job.title = job.title || clean(r.title);
       job.company = job.company || clean(r.advertiser && r.advertiser.name);
       job.salary = job.salary || clean(r.salary && r.salary.label);
       job.location = job.location || clean(r.location && r.location.label);
       job.workType = job.workType || clean(r.workTypes && r.workTypes.label);
     } catch (e) { /* not on this page */ }
-    var m = /^(.*?)\s+Job in\s+(.*?)\s+-\s+[^-]+$/i.exec(meta('og:title') || d.title);
+    /* behind a pop-up, the tab's title names another job */
+    var m = !popup && /^(.*?)\s+Job in\s+(.*?)\s+-\s+[^-]+$/i.exec(meta('og:title') || d.title);
     if (m) { fb.title = m[1]; fb.location = m[2]; }
   } else if (/(^|\.)indeed\./.test(host)) {
     var onViewJob = /\/viewjob/.test(loc.pathname);
@@ -153,6 +178,7 @@ function trackJobBookmarklet_(APP_URL) {
         for (var i = 0; i < texts.length && !job.company; i++) if (texts[i].length > 1 && !NOISE.test(texts[i])) job.company = texts[i];
       }
       job.salary = salaryIn(texts);
+      job.workSetup = setupOf(texts);
     }
     if (onViewJob) {
       var t = d.title.replace(/\s*[-|]\s*Indeed(\.com)?\s*$/i, '');
@@ -258,6 +284,9 @@ function trackJobBookmarklet_(APP_URL) {
     }
     descEl = descEl || linkedinFirst(['[data-testid=expandable-text-box]']);
     if (titleEl) job.salary = salaryIn(textsBetween(boxOf(titleEl, descEl, 4), titleEl, descEl, 120));
+    var top = linkedinPanel || (titleEl && boxOf(titleEl, descEl, 4));
+    job.workSetup = text(linkedinFirst(['.job-details-jobs-unified-top-card__workplace-type', '.jobs-unified-top-card__workplace-type'])) ||
+      (top ? setupOf(textsBetween(top, titleEl, descEl, 60)) : '');
     /* Description pay labels, including trailing currency. */
     if (!job.salary) {
       /* Find pay inside the open job even when its description has no known
@@ -308,6 +337,8 @@ function trackJobBookmarklet_(APP_URL) {
   for (var s = 0; s < scripts.length && !ld; s++) {
     try { ld = find(JSON.parse(scripts[s].textContent), 0); } catch (e) { /* skip broken JSON */ }
   }
+  /* on JobStreet it can be left over from the job opened before */
+  if (seek && ld && job.title && ld.title && clean(ld.title).toLowerCase() !== job.title.toLowerCase()) ld = null;
   if (ld) {
     var org = Array.isArray(ld.hiringOrganization) ? ld.hiringOrganization[0] : ld.hiringOrganization;
     var place = Array.isArray(ld.jobLocation) ? ld.jobLocation[0] : ld.jobLocation;
@@ -329,11 +360,19 @@ function trackJobBookmarklet_(APP_URL) {
   }
   job.fallback = fb;
 
-  var desc = descEl ? (descEl.innerText || descEl.textContent || '') : (ld && ld.description ? String(ld.description).replace(/<[^>]+>|&nbsp;/g, ' ') : '');
+  var desc = descEl ? (descEl.innerText || descEl.textContent || '') :
+    (ld && ld.description ? String(ld.description).replace(/<\/(p|li|div|h\d)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>|&nbsp;/g, ' ') : '');
   job.emails = (desc.match(/[A-Z0-9._%+-]+@[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,24}/gi) || []).slice(0, 5);
   /* Neither the page's salary field nor its data states one (an estimate doesn't count): a labelled
      salary in this job's description */
   if (!/\d/.test(JSON.stringify([job.salary, ld && ld.baseSalary]))) job.salary = payIn(clean(desc)) || job.salary;
+  /* and a labelled line such as "Work Set-up: Hybrid", read to the end of its line (Job.js turns it
+     into On-site, Remote or Hybrid) */
+  var setup = /\b(?:work(?:ing)?|job)[ -]?(?:set[ -]?up|arrangement|setting|mode|model|type)\s*(?:\([^)]*\))?\s*[:=–-]\s*([^.;|\n]{2,60})/i.exec(desc.replace(/[^\S\n]+/g, ' '));
+  if (setup) job.setupNote = setup[1];
+  /* and the lines that mention a setup, for one said outright such as "full onsite" (Job.js decides) */
+  var said = desc.split(/[.;!?\n|•]+/).filter(function (s) { return /\b(?:on[ -]?site|remote(?:ly)?|hybrid|wfh|work[ -]from[ -]home)\b/i.test(s); });
+  if (said.length) job.setupText = said.map(clean).join('\n').slice(0, 600);
 
   Object.keys(job).forEach(function (key) {
     var v = job[key];

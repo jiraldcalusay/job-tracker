@@ -142,6 +142,9 @@ function jobKey_(url) {
   /* Indeed's home and search pages without a job ID: two jobs saved from there aren't the same one */
   if (kind === 'indeed' && /^(\/(m\/)?(jobs\/?)?)?$|^\/q-[^\/]*\.html$/i.test(u.path)) return '';
   if (kind === 'linkedin' && (m = /\/jobs\/view\/(\d+)/.exec(u.path))) return 'linkedin:' + m[1];
+  /* nor from a JobStreet or LinkedIn address without a job number: a home page or a list, with
+     the job open beside or over it */
+  if (kind === 'seek' || kind === 'linkedin') return '';
   return (u.host.replace(/^www\./, '') + u.path.replace(/\/+$/, '') + u.query).toLowerCase();
 }
 
@@ -312,6 +315,61 @@ function humanizeJobType_(t) {
   }).join(', ');
 }
 
+/** "On-site", "Remote" or "Hybrid" from a site's words for it ("WFH", "Hybrid work in Taguig"); "" if none. */
+function workSetup_(text) {
+  var t = cleanText_(text).toLowerCase().replace(/\b(no|not|non)[ -](fully )?(remote|wfh|work[ -]from[ -]home|hybrid)\b/g, '');
+  if (/\bhybrid\b/.test(t)) return 'Hybrid';
+  var remote = /\b(remote(ly)?|work(ing)?[ -]from[ -]home|wfh|home[ -]based|telecommut\w*)\b/.test(t);
+  var onsite = /\b(on[ -]?site|in[ -](the[ -])?office|office[ -]based|in[ -]person|face[ -]to[ -]face)\b/.test(t);
+  if (remote && onsite) return 'Hybrid';
+  return remote ? 'Remote' : onsite ? 'On-site' : '';
+}
+
+/* a setup said outright: "full onsite", "100% WFH", "remote position", "hybrid set-up", "the role is remote" */
+var SAID_SETUP_ = [
+  /\b(?:full(?:y)?|100 ?%|pure(?:ly)?|permanent(?:ly)?)[ -](on[ -]?site|remote|hybrid|wfh|work[ -]from[ -]home)\b(?![ -](?:teams?|workforce|colleagues|clients|employees|staff|users))/g,
+  /\b(on[ -]?site|remote|wfh|work[ -]from[ -]home)(?:[ -]work)?[ -](?:set[ -]?up|arrangement|schedule|position|role(?!-)|job(?![ -](?:sites?|areas?)))\b/g,
+  /\b(hybrid)(?:[ -]work(?:ing)?)?[ -](?:set[ -]?up|arrangement|schedule)\b/g,
+  /\b(?:role|position|job) is (?:an? |fully |100% )*(on[ -]?site|remote|hybrid)\b(?! (?:of|between))/g,
+];
+
+/**
+ * The setup that running text says outright, or "" if it says none or says different ones (hybrid
+ * wins, as hybrid jobs mention the others). "Not a remote position" and the like don't count.
+ */
+function saidWorkSetup_(text) {
+  var found = {};
+  String(text || '').toLowerCase().split(/[.;!?\n|•]+/).forEach(function (line) {
+    line = cleanText_(line);
+    SAID_SETUP_.forEach(function (re) {
+      re.lastIndex = 0;
+      for (var m; (m = re.exec(line));) {
+        if (!/\b(no|not|never|without)\b|n['’]t\b/.test(line.slice(0, m.index))) found[workSetup_(m[1])] = true;
+      }
+    });
+  });
+  var setups = Object.keys(found);
+  return found.Hybrid ? 'Hybrid' : setups.length === 1 ? setups[0] : '';
+}
+
+/**
+ * The setup a title states: said outright ("Full Onsite"), set apart ("(Hybrid, Taguig)",
+ * "- Remote"), last ("Developer Remote"), "WFH", or "Onsite" anywhere. Not "Hybrid Cloud
+ * Engineer", "Remote Sensing" or "On-site SEO".
+ */
+function titleWorkSetup_(title) {
+  var t = cleanText_(title).replace(/\b(no|not|non)[ -](fully )?(remote|wfh|work[ -]from[ -]home|hybrid|on[ -]?site)\b/gi, '');
+  var said = saidWorkSetup_(t);
+  if (said) return said;
+  var words = [];
+  var apart = /(?:^|[(\[\-–|,\/]) *(remote|hybrid|on[ -]?site)(?: (?:work|set[ -]?up|role))? *(?=$|[)\]\-–|,\/])/gi;
+  for (var m; (m = apart.exec(t));) words.push(m[1]);
+  var other = [/\b(remote|hybrid|on-?site) *[)\]]?$/i.exec(t), /\b(wfh|work[ -]from[ -]home)\b/i.exec(t)];
+  other.forEach(function (hit) { if (hit) words.push(hit[1]); });
+  if (words.length) return workSetup_(words.join(' / '));
+  return /\bon-?site\b(?![ -](seo|search|optimi))/i.test(t) ? 'On-site' : '';
+}
+
 /** Pull the fields we use out of a schema.org JobPosting object. */
 function fromJobPosting_(p) {
   if (!p || typeof p !== 'object') return {};
@@ -344,6 +402,7 @@ function fromJobPosting_(p) {
     company: decodeEntities_(company),
     location: decodeEntities_(location),
     workType: humanizeJobType_(p.employmentType),
+    remote: /TELECOMMUTE/i.test(String(p.jobLocationType || '')),
     salaryData: salaryData,
     emails: emailsIn_(stripTags_(p.description || '')),
   };
@@ -420,7 +479,9 @@ function looksBlocked_(code, headers, html) {
  * Raw details (from the Track job button or a fetched page) to a clean job.
  * Order of trust per field: what the site shows on the page, then the page's
  * structured data (JSON-LD), then generic page titles.
- *   raw: { url, title, company, location, workType, salary, emails[], posting, fallback{title,company,location}, ... }
+ *   raw: { url, title, company, location, workType, workSetup (the site's badge), setupNote (a labelled
+ *          line in the description), setupText (its lines that mention a setup), salary, emails[],
+ *          posting, fallback{title,company,location}, ... }
  *   opts: { today: 'yyyy-mm-dd', defaultStatus }
  */
 function normalizeJob_(raw, opts) {
@@ -430,9 +491,11 @@ function normalizeJob_(raw, opts) {
   var fb = raw.fallback || {};
   var link = canonicalJobUrl_(raw.url || raw.link || '');
   var host = (parseUrl_(link) || {}).host || '';
+  var title = cleanTitle_(raw.title || p.title || fb.title);
+  var location = cleanText_(raw.location || p.location || fb.location).slice(0, 200);
   return {
     company: cleanCompany_(raw.company || p.company || fb.company),
-    title: cleanTitle_(raw.title || p.title || fb.title),
+    title: title,
     source: cleanText_(raw.source) || sourceName_(host),
     link: link,
     salary: formatSalary_(raw.salary) || formatSalaryData_(p.salaryData),
@@ -442,8 +505,10 @@ function normalizeJob_(raw, opts) {
     contactEmail: pickEmail_([raw.contactEmail].concat(raw.emails || [], p.emails || [])),
     interviewDate: isoDate_(raw.interviewDate),
     notes: String(raw.notes || '').trim().slice(0, 5000),
-    location: cleanText_(raw.location || p.location || fb.location).slice(0, 200),
+    location: location,
     workType: cleanText_(raw.workType || p.workType).slice(0, 100),
+    workSetup: workSetup_(raw.workSetup) || workSetup_(location) || workSetup_(raw.setupNote) ||
+      (p.remote ? 'Remote' : '') || titleWorkSetup_(title) || saidWorkSetup_(raw.setupText),
   };
 }
 
@@ -465,6 +530,7 @@ function sanitizeJob_(job) {
     notes: String(job.notes || '').trim().slice(0, 5000),
     location: s(job.location, 200),
     workType: s(job.workType, 100),
+    workSetup: s(job.workSetup, 40),
   };
 }
 
@@ -483,6 +549,7 @@ var FIELDS_ = {
   contactEmail: ['contactemail', 'email', 'emailaddress', 'recruiteremail'],
   interviewDate: ['interviewdate', 'interview', 'interviewschedule', 'interviewon'],
   notes: ['notes', 'note', 'remarks', 'comments', 'comment'],
+  workSetup: ['worksetup', 'workarrangement', 'workingarrangement', 'worksetting', 'workmode', 'workmodel', 'workplacetype'],
 };
 
 var DATE_FIELDS_ = { dateApplied: true, interviewDate: true };

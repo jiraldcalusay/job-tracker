@@ -26,7 +26,7 @@ var CONFIG = {
   RECENT_ROWS: 5,
 };
 
-var STATUS_SUGGESTIONS_ = ['Waiting for response', 'Interview scheduled', 'Interviewed', 'Offer', 'Rejected', 'Withdrawn'];
+var STATUS_SUGGESTIONS_ = ['Applying', 'Applied', 'Waiting for response', 'Interview scheduled', 'Interviewed', 'Offer', 'Rejected', 'Withdrawn'];
 var CELL_FIELDS_ = 'userEnteredValue,textFormatRuns';
 
 /* ------------------------------------------------------------------ page */

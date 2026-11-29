@@ -50,8 +50,10 @@
   --amber-bg: #fff6e5; --amber-text: #8a5300; --amber-dot: #f5a524;
   --blue-bg: #eef4ff; --blue-text: #1e4fc2; --blue-dot: #3b82f6;
   --violet-bg: #f4f0ff; --violet-text: #6331c9; --violet-dot: #8b5cf6;
-  /* offers and hires: solid blue, so they stand apart from the light blue of interviews */
-  --offer-bg: #1d4ed8; --offer-text: #ffffff; --offer-dot: #bfdbfe; --offer-mark: #1d4ed8;
+  --pink-bg: #fdf0f7; --pink-text: #b0256f; --pink-dot: #ec4899; /* applying */
+  --cyan-bg: #e8f8fc; --cyan-text: #0b6b84; --cyan-dot: #06b6d4; /* applied */
+  /* offers and hires: solid green, the one green in the blue theme */
+  --offer-bg: #15803d; --offer-text: #ffffff; --offer-dot: #bbf7d0; --offer-mark: #16a34a;
   --red-bg: #fff0f0; --red-text: #b42318; --red-dot: #ef4444;
   --gray-bg: #f2f2f3; --gray-text: #565656; --gray-dot: #a3a3a3;
 }
@@ -86,7 +88,9 @@
     --amber-bg: rgba(245, 165, 36, 0.13); --amber-text: #f5c062; --amber-dot: #f5a524;
     --blue-bg: rgba(59, 130, 246, 0.15); --blue-text: #8ab4ff; --blue-dot: #3b82f6;
     --violet-bg: rgba(139, 92, 246, 0.16); --violet-text: #c4b0ff; --violet-dot: #8b5cf6;
-    --offer-bg: #2563eb; --offer-text: #ffffff; --offer-dot: #bfdbfe; --offer-mark: #93c5fd;
+    --pink-bg: rgba(236, 72, 153, 0.15); --pink-text: #f9a8d4; --pink-dot: #ec4899;
+    --cyan-bg: rgba(6, 182, 212, 0.14); --cyan-text: #67e8f9; --cyan-dot: #06b6d4;
+    --offer-bg: #15803d; --offer-text: #ffffff; --offer-dot: #bbf7d0; --offer-mark: #4ade80;
     --red-bg: rgba(239, 68, 68, 0.15); --red-text: #ff8a80; --red-dot: #ef4444;
     --gray-bg: rgba(255, 255, 255, 0.07); --gray-text: #b5b5b5; --gray-dot: #737373;
   }
@@ -177,6 +181,8 @@ input[type="checkbox"]:not(.switch) { accent-color: var(--primary); width: 15px;
 .tone-amber { background: var(--amber-bg); color: var(--amber-text); } .tone-amber::before { background: var(--amber-dot); }
 .tone-blue { background: var(--blue-bg); color: var(--blue-text); } .tone-blue::before { background: var(--blue-dot); }
 .tone-indigo { background: var(--violet-bg); color: var(--violet-text); } .tone-indigo::before { background: var(--violet-dot); }
+.tone-pink { background: var(--pink-bg); color: var(--pink-text); } .tone-pink::before { background: var(--pink-dot); }
+.tone-cyan { background: var(--cyan-bg); color: var(--cyan-text); } .tone-cyan::before { background: var(--cyan-dot); }
 .tone-offer { background: var(--offer-bg); color: var(--offer-text); } .tone-offer::before { background: var(--offer-dot); }
 .tone-red { background: var(--red-bg); color: var(--red-text); } .tone-red::before { background: var(--red-dot); }
 .tone-gray { background: var(--gray-bg); color: var(--gray-text); } .tone-gray::before { background: var(--gray-dot); }

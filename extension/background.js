@@ -30,6 +30,7 @@ chrome.runtime.onInstalled.addListener(function (details) {
 
 /** Note which files were loaded (see JT_FILES_KEY), then open the Job Tracker page if needed. */
 async function afterLoad(reason) {
+  await jtMigrate().catch(function () {}); /* the page does it too, before showing the list */
   try {
     var files = {};
     files[JT_FILES_KEY] = await jtFilesFingerprint();
@@ -87,6 +88,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     'sheet-send': function () { return sheetSend(msg.ids); },
   };
   if (!handlers[type]) return false;
+  /* now, not after saving: the site may be about to open the application in a new tab */
+  if (type === 'apply-clicked') followApply(tab);
   Promise.resolve().then(handlers[type]).then(
     function (result) { sendResponse(result || {}); },
     function (e) { sendResponse({ error: e.message }); });
@@ -127,9 +130,16 @@ async function onApplyClicked(job, tab, frameId) {
   var s = await jtSettings();
   if (!s.autoOnApply) return { status: 'off' };
   /* the clicked frame may not show the job: read the page the way the right-click menu does */
-  if (!hasDetails(job) && tab) job = await readJob(tab, frameId).catch(function () { return null; });
+  if (!hasDetails(job) && tab && await onSameSite(tab)) job = await readJob(tab, frameId).catch(function () { return null; });
   if (!hasDetails(job)) return { status: 'skipped' };
-  return addAndShow(job, tab, { how: 'apply' });
+  return addAndShow(job, tab);
+}
+
+/** The tab is still on the job site where Apply was clicked: a site it moved on to isn't read. */
+async function onSameSite(tab) {
+  var now = await chrome.tabs.get(tab.id).catch(function () { return null; });
+  var site = function (url) { return (parseUrl_(url) || {}).host; };
+  return !!now && site(now.url) === site(tab.url);
 }
 
 async function addFromTab(tab, how, frameId) {
@@ -146,8 +156,6 @@ async function addFromTab(tab, how, frameId) {
 /** Save, then show the result on the page. */
 async function addAndShow(raw, tab, opts) {
   opts = opts || {};
-  /* the site usually moves on to its application form; show the result there too */
-  if (opts.how === 'apply') followNavigation(tab);
   try {
     var res = await saveJob(raw, opts);
     if (res.status === 'nojob') return show(tab, { kind: 'nojob', link: res.job.link || (tab && tab.url) || '' });
@@ -227,7 +235,9 @@ async function readJob(tab, frameId) {
       readAny = true;
       (results || []).forEach(function (r) {
         var j = r && r.result;
-        if (!hasJob(j)) return;
+        /* a frame you didn't click must show a job itself, not just a heading: other sites'
+           frames, such as ads, can be read too */
+        if (!hasJob(j) || (r.frameId !== 0 && r.frameId !== frameId && !hasDetails(j))) return;
         var score = (j.title ? 2 : 0) + (j.company ? 2 : 0) + (j.salary ? 1 : 0) + (j.posting ? 1 : 0) + (r.frameId === 0 ? 0.5 : 0);
         if (score > bestScore) { best = j; bestScore = score; }
       });
@@ -316,7 +326,7 @@ function present(d) {
         actions: [{ label: 'Undo', msg: { type: 'undo', id: j.id } }, { label: 'Open Job Tracker', msg: { type: 'open-app', focus: j.id }, primary: true }] };
     case 'duplicate':
       var e = d.existing || {};
-      return { tone: d.salaryUpdated ? 'ok' : 'warn', icon: d.salaryUpdated ? 'logo' : 'info',
+      return { tone: d.salaryUpdated ? 'ok' : 'warn', icon: 'logo',
         heading: d.salaryUpdated ? 'Salary added to saved job' : 'Already in Job Tracker', preview: preview(e),
         line: [e.title, e.company].filter(Boolean).join(' — ') + (e.status ? ' (' + e.status + ')' : ''),
         actions: [{ label: 'Add anyway', msg: { type: 'add-anyway', job: j } }, { label: 'Show it', msg: { type: 'open-app', focus: e.id }, primary: true }] };
@@ -332,8 +342,7 @@ function present(d) {
 
 /** The job as the card shows it, like a row of the Job Tracker table. */
 function preview(job) {
-  return { title: job.title || '', company: job.company || '', salary: job.salary || '', link: job.link || '',
-    status: job.status || '', tone: jtToneOf(job.status), hue: jtHueOf(job.company) };
+  return { title: job.title || '', company: job.company || '', link: job.link || '', hue: jtHueOf(job.company) };
 }
 
 /** Show the outcome on the page (or as a notification where pages can't be touched). */
@@ -350,6 +359,15 @@ async function show(tab, data) {
     } catch (e) { /* chrome:// pages, the Web Store, or a site we have no access to */ }
   }
   if (!shown) notify(view.heading, view.line);
+  /* the application's new tab gets the same card */
+  var follow = tab && following[tab.id];
+  if (follow) {
+    follow.notified = follow.notified || !shown;
+    if (follow.to !== null) {
+      lastView[follow.to] = view;
+      if (follow.loaded) cardOn(follow, follow.to);
+    }
+  }
   return Object.assign({ status: data.kind }, data, { heading: view.heading, line: view.line, tone: view.tone });
 }
 
@@ -379,19 +397,59 @@ function notify(title, message) {
   chrome.notifications.create('', { type: 'basic', iconUrl: 'icons/icon128.png', title: title, message: message || ' ' });
 }
 
+/* After an Apply click, by the clicked tab: where else its card goes */
+var following = {};
+
 /**
- * For a few seconds, when the tab finishes loading a new page, show the latest card
- * again there; otherwise it could land on the page being left and vanish with it.
+ * After an Apply click the site moves on: the same tab loads the application form, or (often) a
+ * new tab opens for it. For a while, the card is shown there too once that page has loaded;
+ * where extensions can't draw (PDFs, the Web Store, a site whose access you turned off), a
+ * notification says it instead.
  */
-function followNavigation(tab) {
+function followApply(tab) {
   if (!tab || !(tab.id >= 0)) return;
   delete lastView[tab.id];
-  var onUpdated = function (tabId, change) {
-    if (tabId !== tab.id || change.status !== 'complete' || !lastView[tabId]) return;
-    injectToast(tabId, lastView[tabId]).catch(function () {});
-  };
-  chrome.tabs.onUpdated.addListener(onUpdated);
-  setTimeout(function () { chrome.tabs.onUpdated.removeListener(onUpdated); }, 8000);
+  var follow = { from: tab.id, to: null, since: Date.now(), loaded: false, notified: false, waiting: null, timer: null };
+  following[tab.id] = follow;
+  setTimeout(function () { if (following[follow.from] === follow) delete following[follow.from]; }, 30000);
+}
+
+chrome.tabs.onCreated.addListener(function (tab) {
+  var follow = following[tab.openerTabId];
+  /* a tab opened in the background (Ctrl+click) leaves you on the page that has the card */
+  if (follow && follow.to === null && tab.active) follow.to = tab.id;
+});
+
+chrome.tabs.onUpdated.addListener(function (tabId, change) {
+  if (change.status !== 'loading' && change.status !== 'complete') return;
+  Object.keys(following).forEach(function (id) {
+    var follow = following[id];
+    /* the clicked tab only briefly, so browsing on doesn't keep bringing the card back */
+    if (tabId !== follow.to && !(tabId === follow.from && Date.now() - follow.since < 8000)) return;
+    if (tabId === follow.waiting) clearTimeout(follow.timer); /* it's going somewhere: see then */
+    if (tabId === follow.to) follow.loaded = change.status === 'complete';
+    if (change.status === 'complete') cardOn(follow, tabId);
+  });
+});
+
+/** Show the latest card in `tabId`; if it can't be drawn there, notify once. */
+async function cardOn(follow, tabId) {
+  var view = lastView[tabId] || lastView[follow.from];
+  if (!view) return; /* not saved yet: show() brings it */
+  lastView[tabId] = view;
+  try {
+    await injectToast(tabId, view);
+  } catch (e) {
+    /* a page extensions can't draw on, or a blank page on its way somewhere: wait a moment for
+       the next page before saying it with a notification */
+    clearTimeout(follow.timer);
+    follow.waiting = tabId;
+    follow.timer = setTimeout(function () {
+      if (follow.notified) return;
+      follow.notified = true;
+      notify(view.heading, view.line);
+    }, 3000);
+  }
 }
 
 function badge(tab, text, color) {
@@ -403,8 +461,9 @@ function badge(tab, text, color) {
 
 /**
  * The card in the corner of the page, in the Job Tracker page's style (same colors,
- * buttons, company badge and status pills). Runs inside the page (injected), so it
- * must be self-contained. Shadow DOM keeps the site's styles out of it.
+ * buttons and company badge). Runs inside the page (injected), so it
+ * must be self-contained. Shadow DOM keeps the site's styles out of it; it is
+ * closed, so the site's scripts can't read it or click its buttons.
  */
 function jobTrackerToast(view, fontData) {
   var ID = 'job-tracker-extension-toast';
@@ -426,7 +485,7 @@ function jobTrackerToast(view, fontData) {
   var host = document.createElement('div');
   host.id = ID;
   host.style.cssText = 'all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;';
-  var root = host.attachShadow({ mode: 'open' });
+  var root = host.attachShadow({ mode: 'closed' });
   var style = document.createElement('style');
   var FONT = '"JobTrackerGeist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   style.textContent = [
@@ -449,11 +508,6 @@ function jobTrackerToast(view, fontData) {
     '.avatar.none{background:#f4f4f5;color:#8f8f8f}',
     '.what{flex:1;min-width:0}.title,.meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.title{font-weight:500}.meta{color:#5c5c5c;font-size:12.5px}',
-    '.pill{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:22px;margin-top:6px;padding:0 8px;border-radius:6px;font-size:12.5px;line-height:1;white-space:nowrap;overflow:hidden;background:#f2f2f3;color:#565656}',
-    '.pill::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#a3a3a3}',
-    '.amber{background:#fff6e5;color:#8a5300}.amber::before{background:#f5a524}.blue{background:#eef4ff;color:#1e4fc2}.blue::before{background:#3b82f6}',
-    '.indigo{background:#f4f0ff;color:#6331c9}.indigo::before{background:#8b5cf6}.offer{background:#1d4ed8;color:#fff}.offer::before{background:#bfdbfe}',
-    '.red{background:#fff0f0;color:#b42318}.red::before{background:#ef4444}',
     '.text{margin-top:8px;color:#5c5c5c;font-size:13px}',
     '.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}',
     '.btn{height:34px;padding:0 12px;border:1px solid #dedede;border-radius:8px;background:#fff;color:#171717;box-shadow:0 1px 2px rgba(0,0,0,.04);font:500 13.5px/1 ' + FONT + ';cursor:pointer}',
@@ -465,10 +519,6 @@ function jobTrackerToast(view, fontData) {
     '.mark.logo{background:transparent;color:#3b82f6}',
     '.close{color:#737373}.close:hover{background:#1b1b1b;color:#ededed}.job{background:#151515;border-color:#242424}',
     '.avatar{background:hsl(var(--hue) 30% 18%);color:hsl(var(--hue) 55% 72%)}.avatar.none{background:#1b1b1b;color:#737373}.meta,.text{color:#a3a3a3}',
-    '.pill{background:rgba(255,255,255,.07);color:#b5b5b5}.pill::before{background:#737373}',
-    '.amber{background:rgba(245,165,36,.13);color:#f5c062}.amber::before{background:#f5a524}.blue{background:rgba(59,130,246,.15);color:#8ab4ff}.blue::before{background:#3b82f6}',
-    '.indigo{background:rgba(139,92,246,.16);color:#c4b0ff}.indigo::before{background:#8b5cf6}.offer{background:#2563eb;color:#fff}.offer::before{background:#bfdbfe}',
-    '.red{background:rgba(239,68,68,.15);color:#ff8a80}.red::before{background:#ef4444}',
     '.btn{background:#111;color:#ededed;border-color:#333}.btn:hover{background:#171717}.btn.primary{background:#ededed;border-color:#ededed;color:#0a0a0a}.btn.primary:hover{background:#fff}',
     '}',
   ].join('');
@@ -481,7 +531,7 @@ function jobTrackerToast(view, fontData) {
     return n;
   };
   /* Line icons and the filled JT monogram from src/Brand.js, kept inline for page injection. */
-  var PATHS = { logo: 'M10 4H29a3 3 0 0 1 0 6h-4v13a3 3 0 0 1-3 3h-3V10h-2v9a8.5 8.5 0 0 1-17 0a3 3 0 0 1 6 0a2.5 2.5 0 0 0 5 0V10h-1a3 3 0 0 1 0-6Z', check: 'M20 6 9 17l-5-5', info: 'M12 11v8M12 5h.01', alert: 'M12 5v8M12 19h.01', close: 'M18 6 6 18M6 6l12 12' };
+  var PATHS = { logo: 'M10 4H29a3 3 0 0 1 0 6h-4v13a3 3 0 0 1-3 3h-3V10h-2v9a8.5 8.5 0 0 1-17 0a3 3 0 0 1 6 0a2.5 2.5 0 0 0 5 0V10h-1a3 3 0 0 1 0-6Z', check: 'M20 6 9 17l-5-5', info: 'M12 11v8M12 5h.01', alert:'M12 5v8M12 19h.01', close: 'M18 6 6 18M6 6l12 12' };
   var icon = function (name, width) {
     var NS = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(NS, 'svg');
@@ -519,9 +569,7 @@ function jobTrackerToast(view, fontData) {
     row.appendChild(avatar);
     var what = make('div', 'what');
     what.appendChild(make('div', 'title', p.title || p.company || p.link));
-    var meta = [p.title ? p.company : '', p.salary].filter(Boolean).join(' · ');
-    if (meta) what.appendChild(make('div', 'meta', meta));
-    if (p.status) what.appendChild(make('span', 'pill ' + p.tone, p.status));
+    if (p.title && p.company) what.appendChild(make('div', 'meta', p.company));
     row.appendChild(what);
     card.appendChild(row);
   } else if (view.line) {

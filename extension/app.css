@@ -1,24 +1,32 @@
 /* Job Tracker page. Shared colors and controls are in base.css. */
 
-/* ------------------------------------------------------------- top bar */
+/* The window scrolls, not a box around the table, and the table runs edge to edge.
+   Don't give anything around the table `overflow`, or its headings stop sticking. */
+:root { --head-h: 114px; --foot-h: 48px; --sel-w: 450px; } /* the top bars, footer and selection bar: app.js measures them */
+/* no room kept for a scrollbar that isn't there (no `scrollbar-gutter`), and no bounce at the page's ends */
+html { height: 100%; overscroll-behavior: none; }
+/* at least as tall as the window, for the empty list's message in the middle */
+body { display: flex; flex-direction: column; min-height: 100%; background: var(--surface); }
+
+/* -------------------------------------------- the bars that stay at the top */
+.app-head { position: fixed; top: 0; left: 0; right: 0; z-index: 30; background: var(--surface); }
 .topbar {
-  position: sticky; top: 0; z-index: 30; height: 57px; padding: 0 32px; /* 56px above the border, so buttons sit on whole pixels */
+  height: 57px; padding: 0 16px; /* 56px above the border, so buttons sit on whole pixels */
   display: flex; align-items: center; justify-content: space-between;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: saturate(1.6) blur(10px);
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .topbar-actions { display: flex; align-items: center; gap: 4px; }
 
-.page { padding: 24px 32px 64px; }
-
 /* shown when the browser still runs an older version of the extension */
-.update-bar { margin-bottom: 16px; }
+.update-bar { padding: 9px 16px; border-width: 0 0 1px; border-radius: 0; }
 .update-bar b { font-weight: 600; }
 
+.page { display: flex; flex: 1; flex-direction: column; padding-top: var(--head-h); }
+
 /* ------------------------------------------------------------- toolbar */
-.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 11px 16px; border-bottom: 1px solid var(--border); }
+.count-note { color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .search { position: relative; display: flex; align-items: center; width: 250px; }
 .search .icon { position: absolute; left: 10px; width: 15px; height: 15px; color: var(--text-3); pointer-events: none; }
@@ -35,6 +43,7 @@
 .status-dot.tone-amber { background: var(--amber-dot); } .status-dot.tone-blue { background: var(--blue-dot); }
 .status-dot.tone-indigo { background: var(--violet-dot); } .status-dot.tone-offer { background: var(--offer-mark); }
 .status-dot.tone-red { background: var(--red-dot); } .status-dot.tone-gray { background: var(--gray-dot); }
+.status-dot.tone-pink { background: var(--pink-dot); } .status-dot.tone-cyan { background: var(--cyan-dot); }
 .status-dot.none { background: none; box-shadow: inset 0 0 0 1px var(--gray-dot); }
 .status-dot.blank { background: none; } /* "All statuses": keeps its label in line with the others */
 .menu.filter-menu { left: 0; right: auto; min-width: 240px; max-height: max(240px, calc(100vh - 160px)); overflow-y: auto; }
@@ -44,12 +53,12 @@
 .filter-menu [aria-checked="false"] .check { visibility: hidden; }
 .caret { width: 14px !important; height: 14px !important; margin-left: -2px; color: var(--text-3); }
 .btn-primary .icon { color: inherit; }
-.count-badge { padding: 0 7px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); color: var(--text-2); font-size: 11.5px; font-weight: 400; line-height: 17px; }
 
 .menu-wrap { position: relative; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 25; min-width: 260px; padding: 5px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
+  overscroll-behavior: contain; /* wheeling past a long menu's end doesn't move the page */
 }
 .menu button {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px;
@@ -66,9 +75,16 @@
 .menu-float .icon.check { margin-left: auto; color: var(--text); }
 .pill.menu-none { background: none; color: var(--text-3); }
 .pill.menu-none::before { background: none; box-shadow: inset 0 0 0 1px var(--gray-dot); }
+.menu-float .menu-blank { color: var(--text-3); }
 
-/* the View menu: columns and row height */
-.view-menu { min-width: 270px; max-height: max(240px, calc(100vh - 220px)); overflow-y: auto; }
+/* right-click on a row: at the pointer (app.js places it), above the selection bar */
+.menu.row-menu { position: fixed; right: auto; z-index: 45; min-width: 180px; outline: none; }
+.menu button.danger, .menu button.danger .icon { color: var(--red-text); }
+.menu button.danger:hover, .menu button.danger:focus-visible { background: var(--red-bg); }
+
+/* the View menu: columns and row height. It scrolls down in a short window, never sideways:
+   it's wide enough for a scrollbar beside its contents, and the row height row wraps if need be */
+.view-menu { min-width: 290px; max-height: max(240px, calc(100vh - 220px)); overflow: hidden auto; }
 .menu-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 4px; font-size: 12px; color: var(--text-3); }
 .menu .menu-head .link-btn { width: auto; padding: 0; font-size: 12px; color: var(--text-2); }
 .menu .menu-head .link-btn:hover { background: none; color: var(--text); }
@@ -76,22 +92,18 @@
 .menu-check:hover { background: var(--subtle); }
 .menu-check .icon { width: 15px; height: 15px; color: var(--text-3); }
 .menu-check:has(input:disabled) { cursor: default; opacity: 0.55; }
-.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 6px 4px 10px; font-size: 13.5px; white-space: nowrap; }
+.menu-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 4px 6px 4px 10px; font-size: 13.5px; white-space: nowrap; }
 .segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--subtle); border: 1px solid var(--border); }
 .menu .segmented button { width: auto; padding: 4px 8px; border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
 .menu .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border); }
 .menu .segmented button:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 
 /* --------------------------------------------------------------- table */
-.table-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); overflow: hidden; }
-.table-scroll {
-  overflow: auto; max-height: max(280px, calc(100vh - 231px));
-  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
-}
+.job-table { display: flex; flex: 1; flex-direction: column; width: max-content; min-width: 100%; } /* as wide as the table, so what's under it can stay in view */
 table.grid { --row: 46px; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 100%; font-size: 13.5px; }
 table.grid.compact { --row: 34px; }
 .grid th {
-  position: sticky; top: 0; z-index: 3; height: 38px; padding: 0; text-align: left; white-space: nowrap; user-select: none;
+  position: sticky; top: var(--head-h); z-index: 3; height: 38px; padding: 0; text-align: left; white-space: nowrap; user-select: none;
   background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 400;
   border-bottom: 1px solid var(--border);
 }
@@ -108,15 +120,18 @@ table.grid.compact { --row: 34px; }
 .grid th[aria-sort="ascending"] .sort, .grid th[aria-sort="descending"] .sort { opacity: 1; color: var(--text); }
 .grid td { height: var(--row); padding: 0; background: var(--surface); border-bottom: 1px solid var(--border); vertical-align: middle; }
 .grid th, .grid td { border-right: 1px solid var(--border); }
-.grid th:last-child, .grid td:last-child { border-right: 0; } /* the last column runs to the table's edge */
-.grid tbody tr:last-child td { border-bottom-color: transparent; }
-.grid tbody tr:hover td, .grid tbody tr.selected td { background: var(--hover); } /* selected rows are the same gray */
-.grid tr.fresh td { animation: fresh 2.6s ease-out; }
-@keyframes fresh { 0%, 35% { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); } }
+/* the last column runs to the window's edge, until it is given a width: then the table ends at its border */
+.grid:not(.ends) th:last-child, .grid:not(.ends) td:last-child { border-right: 0; }
+table.grid.ends { min-width: 0; }
+.grid tbody tr { cursor: pointer; }
+.grid tbody tr:hover td, .grid tbody tr.selected td, .grid tbody tr.context td { background: var(--hover); } /* selected rows are the same gray */
 
 /* only the checkboxes stay put when scrolling sideways */
 .grid .c-sel { position: sticky; left: 0; z-index: 2; width: 44px; text-align: center; }
 .grid th.c-sel { z-index: 20; }
+/* moving to a cell with the keys never leaves it under the bars, headings, checkboxes or footer */
+.grid tbody :is(td.cell, td.cell a, .editor, input) { scroll-margin-top: calc(var(--head-h) + 39px); scroll-margin-bottom: var(--foot-h); }
+.grid tbody :is(td.cell, td.cell a, .editor), .grid th .th { scroll-margin-left: 44px; }
 /* the whole checkbox cell ticks the box, with a gray circle around it on hover */
 .grid .tick { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .grid td .tick { height: var(--row); }
@@ -135,6 +150,8 @@ table.grid.compact { --row: 34px; }
 .grid .resizer { position: absolute; top: 0; bottom: 0; right: -5px; width: 9px; cursor: col-resize; touch-action: none; }
 .grid .resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; background: var(--focus); opacity: 0; transition: opacity 0.12s; }
 .grid .resizer:hover::after, .grid .resizer.active::after { opacity: 1; }
+/* the last one stays inside its heading, so it never makes the page scroll sideways */
+.grid th:last-child .resizer { right: 0; width: 6px; }
 body.col-moving .grid .resizer::after { opacity: 0; } /* while moving a column, the only blue line is where it would go */
 
 /* while a column is being moved or resized */
@@ -150,7 +167,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .col-ghost .icon { width: 14px; height: 14px; color: var(--text-3); }
 
-.cell { position: relative; cursor: text; outline: none; color: var(--cell-text); }
+.cell { position: relative; outline: none; color: var(--cell-text); }
 .cell:focus, .cell.menu-open { box-shadow: inset 0 0 0 2px var(--focus); }
 .cell .v { display: block; padding: 0 12px; line-height: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell .v.missing { color: var(--text-3); }
@@ -175,33 +192,35 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cell a.link:hover { color: var(--text); }
 .cell a.link:hover span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
 .grid tr:hover .cell a.link .icon { opacity: 1; }
-.cell.status { cursor: pointer; }
 .cell.status .v { display: flex; align-items: center; height: var(--row); line-height: normal; }
 .cell.status .pill { min-width: 0; } /* a narrowed column shortens the badge with "…" */
 .cell.status .pill > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* cell editors have square corners, like the cells */
 .cell .editor {
-  display: block; width: 100%; height: var(--row); padding: 0 12px; border: 0; border-radius: 0; outline: none;
+  display: block; width: 100%; height: var(--row); padding: 0 12px; border: 0; border-radius: 0; outline: none; cursor: text;
   background: var(--surface); color: var(--text); font-size: 13.5px; box-shadow: inset 0 0 0 2px var(--focus);
 }
 /* the notes box floats over the page (see floatOver in app.js) */
 .float-editor {
   position: fixed; z-index: 45; height: 132px; margin: 0; padding: 12px; border: 0; border-radius: 0; outline: none; resize: none;
   background: var(--surface); color: var(--text); font-size: 13.5px; line-height: 1.45;
-  box-shadow: inset 0 0 0 2px var(--focus), var(--shadow-lg);
+  box-shadow: inset 0 0 0 2px var(--focus), var(--shadow-lg); overscroll-behavior: contain;
 }
 
+/* Fixed to the bottom of the window (not sticky, which can shift its text as the page reaches its end),
+   with room for it under the table. Its top line is a shadow, so it sits on the last row's line. */
+#gridWrap { padding-bottom: var(--foot-h); }
 .table-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); font-size: 12.5px; color: var(--text-3);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; align-items: center; min-height: 48px; padding: 8px 16px;
+  background: var(--surface); box-shadow: 0 -1px 0 var(--border); font-size: 12.5px; color: var(--text-3);
 }
 .table-foot .hint { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .table-foot .hint kbd + kbd { margin-left: -2px; }
 .table-foot .dot { margin: 0 3px; }
 
 /* --------------------------------------------------------- empty state */
-.empty { padding: 56px 24px 52px; text-align: center; }
+.empty { margin-block: auto; padding: 56px 24px 52px; text-align: center; } /* in the middle of the space under the bars */
 .empty-icon {
   width: 44px; height: 44px; margin: 0 auto 16px; border-radius: 12px; display: grid; place-items: center;
   background: var(--subtle); color: var(--text-2); border: 1px solid var(--border);
@@ -214,15 +233,21 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .way .icon { width: 16px; height: 16px; margin-top: 2px; color: var(--text); }
 .empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
 .empty .fine { margin-top: 14px; font-size: 12.5px; color: var(--text-3); }
-.no-match { padding: 40px 24px; text-align: center; color: var(--text-2); }
+/* in the middle of the window however wide the table is, and scrolled sideways too */
+.no-match { position: sticky; left: 0; width: var(--view-w, auto); padding: 40px 24px; text-align: center; color: var(--text-2); }
 
 /* ------------------------------------------------------- selection bar */
 .selection {
-  position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 2px; padding: 5px 5px 5px 14px; border-radius: 12px;
-  background: #171717; color: #fafafa; box-shadow: var(--shadow-lg); font-size: 13.5px;
+  position: fixed; left: 50%; bottom: calc(var(--foot-h) + 10px); z-index: 40; transform: translateX(-50%); /* just above the footer */
+  display: flex; align-items: center; gap: 2px; width: max-content; padding: 5px 5px 5px 14px; border-radius: 12px;
+  background: #171717; color: #fafafa; box-shadow: var(--shadow-lg); font-size: 13.5px; white-space: nowrap;
   animation: rise 0.18s ease-out;
 }
+/* while it's up: a long list can scroll its last row above it, and the keys stop above it */
+body:has(.selection:not([hidden])) #gridWrap { padding-bottom: calc(var(--foot-h) + 60px); }
+body:has(.selection:not([hidden])) .grid tbody :is(td.cell, td.cell a, .editor, input) { scroll-margin-bottom: calc(var(--foot-h) + 60px); }
+/* the shortcuts, as keys drawn for the dark bar */
+.selection kbd { margin-left: 2px; border-color: rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.08); color: #bdbdbd; }
 .selection .sel-count { font-variant-numeric: tabular-nums; margin-right: 6px; }
 .selection .sel-sep { width: 1px; height: 18px; margin: 0 6px 0 2px; background: rgba(255, 255, 255, 0.18); }
 .selection button {
@@ -240,24 +265,36 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .selection button:hover { background: rgba(0, 0, 0, 0.07); color: #000; }
   .selection button.danger:hover { background: rgba(239, 68, 68, 0.15); color: #b42318; }
   .selection .sel-x { color: #737373; }
+  .selection kbd { border-color: rgba(0, 0, 0, 0.16); background: rgba(0, 0, 0, 0.04); color: #5c5c5c; }
 }
+@media (max-width: 600px) { .selection kbd { display: none; } } /* keeps the bar on screen */
 
 /* -------------------------------------------------------------- toasts */
-.toasts { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* on the selection bar's line, and as tall: one line of text is 40px, like the bar */
+.toasts { position: fixed; right: 24px; bottom: max(24px, calc(var(--foot-h) + 10px)); z-index: 50; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* colored by what happened, with its icon (TOAST_KINDS in app.js); the same in light and dark */
 .toast {
-  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 10px;
-  background: #171717; color: #f5f5f5; font-size: 13.5px; box-shadow: var(--shadow-lg);
-  max-width: min(460px, calc(100vw - 48px)); animation: rise 0.18s ease-out;
+  display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 13px; border-radius: 12px;
+  background: var(--toast-bg); color: #fff; font-size: 13.5px; box-shadow: var(--shadow-lg);
+  max-width: min(640px, calc(100vw - 48px)); animation: rise 0.18s ease-out;
 }
-.toast.err { background: #7f1d1d; }
-.toast button { background: none; border: 0; color: #fff; font-size: 13px; font-weight: 500; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
-.toast button:hover { background: rgba(255, 255, 255, 0.12); }
-.toast .x { color: #a3a3a3; font-size: 16px; font-weight: 400; line-height: 1; }
-@media (prefers-color-scheme: dark) {
-  .toast { background: #ededed; color: #171717; }
-  .toast button { color: #000; }
-  .toast button:hover { background: rgba(0, 0, 0, 0.08); }
-  .toast .x { color: #737373; }
+.toast.ok { --toast-bg: #15803d; }      /* added, imported, sent to the sheet */
+.toast.deleted { --toast-bg: #b91c1c; } /* deleted */
+.toast.info { --toast-bg: #1d4ed8; }    /* downloaded, copied, sending */
+.toast.warn { --toast-bg: #b45309; }    /* nothing to do */
+.toast.err { --toast-bg: #7f1d1d; }     /* something failed */
+.toast > .icon { width: 18px; height: 18px; }
+.toast > span { padding-block: 3px; }
+.toast button { background: none; border: 0; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.toast button:hover { background: rgba(255, 255, 255, 0.16); }
+.toast .x { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 7px; color: rgba(255, 255, 255, 0.8); }
+.toast .x:hover { color: #fff; }
+.toast .x .icon { width: 15px; height: 15px; }
+/* beside the selection bar, in the room to its right; a narrow window has none, so above it */
+body:has(.selection:not([hidden])) .toast { max-width: min(640px, calc(50vw - var(--sel-w) / 2 - 44px)); }
+@media (max-width: 1150px) {
+  body:has(.selection:not([hidden])) .toasts { bottom: calc(var(--foot-h) + 60px); }
+  body:has(.selection:not([hidden])) .toast { max-width: min(640px, calc(100vw - 48px)); }
 }
 @keyframes rise { from { transform: translate(var(--tx, 0), 8px); opacity: 0; } }
 .selection { --tx: -50%; }
@@ -266,11 +303,13 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 dialog {
   width: min(560px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 14px;
   background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+  overscroll-behavior: contain; /* with the backdrop's: the page behind a dialog doesn't scroll */
 }
 dialog.wide { width: min(620px, calc(100vw - 32px)); }
-dialog::backdrop { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(2px); }
-dialog[open] { animation: pop 0.16s ease-out; }
-@keyframes pop { from { transform: scale(0.98); opacity: 0; } }
+dialog::backdrop { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
+/* a fade only: after a zoom (transform), Chrome redraws a hovered button up to a pixel bigger or smaller */
+dialog[open] { animation: fade-in 0.16s ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
 .dialog-head { position: relative; padding: 20px 24px 4px; }
 .dialog-head h2 { font-size: 17px; font-weight: 600; }
 .dialog-head p { margin: 6px 0 0; color: var(--text-2); font-size: 13.5px; padding-right: 24px; }
@@ -319,12 +358,11 @@ dialog[open] { animation: pop 0.16s ease-out; }
 .note p { margin: 0; }
 
 @media (max-width: 900px) {
-  .page { padding: 20px 16px 48px; }
-  .topbar { padding: 0 16px; }
   .ways { grid-template-columns: 1fr; }
-  .search { width: 100%; }
+  .search { flex: 1 1 160px; width: auto; } /* shares its line with the filter: the bars stay short */
   .toolbar-actions { width: 100%; justify-content: flex-start; }
   .menu-wrap .menu { left: 0; right: auto; }
+  .menu-wrap .menu.filter-menu { left: auto; right: 0; } /* the filter is near the window's right edge here */
   .form-grid { grid-template-columns: 1fr; }
   .form-grid label { grid-column: auto !important; }
 }

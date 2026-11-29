@@ -24,7 +24,7 @@ async function jtFilesFingerprint() {
   return all.length + ':' + (hash >>> 0).toString(16);
 }
 
-/** The columns, in the same order and with the same names as the "Job Updates" sheet. */
+/** The columns, in the same order and with the same names as the "Job Updates" sheet; Work Setup came later, so it's last. */
 var JT_FIELDS = [
   { key: 'company', label: 'Company' },
   { key: 'title', label: 'Job Title' },
@@ -37,13 +37,14 @@ var JT_FIELDS = [
   { key: 'contactEmail', label: 'Contact Email', type: 'email' },
   { key: 'interviewDate', label: 'Interview Date', type: 'date' },
   { key: 'notes', label: 'Notes', type: 'long' },
+  { key: 'workSetup', label: 'Work Setup', type: 'choice', options: ['On-site', 'Remote', 'Hybrid'] },
 ];
 
-var JT_STATUSES = ['To apply', 'Waiting for response', 'Interview scheduled', 'Interviewed', 'Offer', 'Rejected', 'Withdrawn'];
+var JT_STATUSES = ['To apply', 'Applying', 'Applied', 'Waiting for response', 'Interview scheduled', 'Interviewed', 'Offer', 'Rejected', 'Withdrawn'];
 
 /** The color of each status, on the Job Tracker page and the card shown on job sites. */
-var JT_TONES = { 'to apply': 'gray', 'waiting for response': 'amber', 'interview scheduled': 'blue', interviewed: 'indigo',
-  offer: 'offer', hired: 'offer', rejected: 'red', withdrawn: 'gray', 'no response': 'gray' };
+var JT_TONES = { 'to apply': 'gray', applying: 'pink', applied: 'cyan', 'waiting for response': 'amber', 'interview scheduled': 'blue',
+  interviewed: 'indigo', offer: 'offer', hired: 'offer', rejected: 'red', withdrawn: 'gray', 'no response': 'gray' };
 function jtToneOf(status) {
   return JT_TONES[String(status || '').trim().toLowerCase()] || 'gray';
 }
@@ -61,6 +62,32 @@ var JT_SETTINGS = { autoOnApply: true, defaultStatus: 'Waiting for response', ap
 
 function jtSettings() {
   return chrome.storage.sync.get(JT_SETTINGS);
+}
+
+/* raise JT_SETUP_RULES when titles or locations are read better, so blank Work Setups are read again, once */
+var JT_SETUP_RULES = 2;
+var JT_SETUP_RULES_KEY = 'workSetupRules';
+
+/**
+ * Jobs saved before Work Setup was a column get it from what was saved with them: the site's
+ * location ("Makati City (Hybrid)") or the title ("Developer (Remote)"). Blank ones are read again
+ * after JT_SETUP_RULES is raised; a chosen setup is never changed. Safe to run again.
+ */
+async function jtMigrate() {
+  var all = await chrome.storage.local.get(null);
+  var reread = (all[JT_SETUP_RULES_KEY] || 1) < JT_SETUP_RULES;
+  var changed = {};
+  Object.keys(all).forEach(function (k) {
+    var job = all[k];
+    if (k.indexOf(JT_PREFIX) !== 0 || !job || job.workSetup) return;
+    if (job.workSetup !== undefined && !reread) return;
+    var setup = workSetup_(job.location) || titleWorkSetup_(job.title);
+    if (job.workSetup === setup) return;
+    job.workSetup = setup;
+    changed[k] = job;
+  });
+  if (reread) changed[JT_SETUP_RULES_KEY] = JT_SETUP_RULES;
+  if (Object.keys(changed).length) await chrome.storage.local.set(changed);
 }
 
 /** All jobs, newest first. */

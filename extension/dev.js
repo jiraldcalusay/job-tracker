@@ -38,6 +38,7 @@ function jtDummyJobs(count) {
       contactEmail: person ? 'careers@example.com' : '',
       interviewDate: status === 'Interview scheduled' ? day(1 + (i % 14)) : '',
       notes: JT_DUMMY_NOTE,
+      workSetup: pick(['On-site', 'Hybrid', 'Remote', ''], i),
     };
   });
 }
