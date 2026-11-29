@@ -61,13 +61,35 @@
                         aria-label="Search jobs"
                     />
                 </label>
-                <div
-                    class="filters"
-                    id="chips"
-                    role="group"
-                    aria-label="Filter by status"
-                ></div>
+                <div class="menu-wrap" id="statusFilter" hidden>
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        id="statusBtn"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                    >
+                        <span class="filter-value" id="statusBtnValue"></span
+                        ><i data-icon="chevronDown" class="caret"></i>
+                    </button>
+                    <div
+                        class="menu filter-menu"
+                        id="statusFilterMenu"
+                        role="menu"
+                        aria-label="Filter by status"
+                        hidden
+                    ></div>
+                </div>
                 <div class="toolbar-actions">
+                    <!-- only on app.html?dev -->
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        id="devAddBtn"
+                        hidden
+                    >
+                        <i data-icon="plus"></i>Add 50 dummy jobs
+                    </button>
                     <div class="menu-wrap">
                         <button
                             type="button"
@@ -531,6 +553,7 @@
         <script src="job.js"></script>
         <script src="store.js"></script>
         <script src="export.js"></script>
+        <script src="dev.js"></script>
         <script src="app.js"></script>
     </body>
 </html>

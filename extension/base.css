@@ -121,7 +121,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
   font-size: 13.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+  /* no transition on buttons: while one fades, Chrome can redraw it a fraction of a pixel off, so it seems to move */
 }
 .btn .icon { width: 15px; height: 15px; }
 .btn:focus-visible, .icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
@@ -135,7 +135,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-block { width: 100%; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px;
-  background: transparent; color: var(--text-3); cursor: pointer; transition: background-color 0.15s, color 0.15s;
+  background: transparent; color: var(--text-3); cursor: pointer;
 }
 .icon-btn:hover { background: var(--subtle); color: var(--text); }
 .icon-btn .icon { width: 16px; height: 16px; }

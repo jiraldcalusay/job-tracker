@@ -2,7 +2,7 @@
 
 /* ------------------------------------------------------------- top bar */
 .topbar {
-  position: sticky; top: 0; z-index: 30; height: 56px; padding: 0 32px;
+  position: sticky; top: 0; z-index: 30; height: 57px; padding: 0 32px; /* 56px above the border, so buttons sit on whole pixels */
   display: flex; align-items: center; justify-content: space-between;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: saturate(1.6) blur(10px);
@@ -29,21 +29,19 @@
 }
 #search:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
 #search::-webkit-search-cancel-button { cursor: pointer; }
-.filters { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 2px; padding: 3px; border-radius: 10px; background: var(--subtle); border: 1px solid var(--border); }
-.chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px;
-  background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; white-space: nowrap;
-  transition: background-color 0.15s, color 0.15s;
-}
-.chip:hover { color: var(--text); }
-.chip[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border); }
-.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gray-dot); }
-.chip.tone-amber .dot { background: var(--amber-dot); } .chip.tone-blue .dot { background: var(--blue-dot); }
-.chip.tone-indigo .dot { background: var(--violet-dot); } .chip.tone-offer .dot { background: var(--offer-mark); }
-.chip.tone-red .dot { background: var(--red-dot); }
-.chip.tone-amber, .chip.tone-blue, .chip.tone-indigo, .chip.tone-offer, .chip.tone-red, .chip.tone-gray { background: transparent; color: var(--text-2); }
-.chip[class*="tone-"][aria-pressed="true"] { background: var(--surface); color: var(--text); }
-.chip .n { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 12px; }
+/* the status filter: its button shows the choice, its menu each status with a dot and a count */
+.filter-value { display: inline-flex; align-items: center; gap: 7px; }
+.status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--gray-dot); }
+.status-dot.tone-amber { background: var(--amber-dot); } .status-dot.tone-blue { background: var(--blue-dot); }
+.status-dot.tone-indigo { background: var(--violet-dot); } .status-dot.tone-offer { background: var(--offer-mark); }
+.status-dot.tone-red { background: var(--red-dot); } .status-dot.tone-gray { background: var(--gray-dot); }
+.status-dot.none { background: none; box-shadow: inset 0 0 0 1px var(--gray-dot); }
+.status-dot.blank { background: none; } /* "All statuses": keeps its label in line with the others */
+.menu.filter-menu { left: 0; right: auto; min-width: 240px; max-height: max(240px, calc(100vh - 160px)); overflow-y: auto; }
+.filter-menu button { white-space: nowrap; }
+.filter-menu .n { margin-left: auto; padding-left: 12px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.filter-menu .icon.check { color: var(--text); }
+.filter-menu [aria-checked="false"] .check { visibility: hidden; }
 .caret { width: 14px !important; height: 14px !important; margin-left: -2px; color: var(--text-3); }
 .btn-primary .icon { color: inherit; }
 .count-badge { padding: 0 7px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); color: var(--text-2); font-size: 11.5px; font-weight: 400; line-height: 17px; }
@@ -87,7 +85,7 @@
 /* --------------------------------------------------------------- table */
 .table-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); overflow: hidden; }
 .table-scroll {
-  overflow: auto; max-height: max(280px, calc(100vh - 230px));
+  overflow: auto; max-height: max(280px, calc(100vh - 231px));
   scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
 }
 table.grid { --row: 46px; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 100%; font-size: 13.5px; }

@@ -20,7 +20,7 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - The **last column** fills the rest of the table, so it has no edge to drag. To change its width, move it left, resize it, then move it back.
 - **Click a status** to choose another from a menu of colored labels.
 - The **View** menu hides or shows columns, switches between comfortable and compact rows, and resets the table. Hidden columns are still searched and still exported.
-- Search, a filter for each status, sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears at the bottom.
+- Search, a status filter (a dropdown beside the search box that shows how many jobs each status has), sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears at the bottom.
 - With rows selected, <kbd>Esc</kbd> clears the selection and <kbd>Delete</kbd> deletes the selected rows, with **Undo** available. These shortcuts leave cell editing and dialogs to handle their own keys.
 - **How to add jobs** (top bar, next to Settings) explains every way to save a job.
 - Light and dark mode follow your system setting. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
@@ -107,6 +107,8 @@ npm run dev               # local preview of the web app with a practice sheet (
 
 The `test/` folder is not part of this repository. `npm test` and `npm run dev` (which uses the tests' practice sheet) work only in a copy that has it.
 
+To fill the table with made-up jobs, open the Job Tracker page with `?dev` at the end of its address (`chrome-extension://<ID>/app.html?dev`) and click **Add 50 dummy jobs**. They're saved in the same list as your own jobs. To remove them later, search for `Dummy job`, tick the box in the table's header and click **Delete**.
+
 To try the Google Sheet connection without touching a real sheet, run `npm run dev` and paste `http://localhost:3456/` in Job Tracker's Settings. Jobs then go to the practice sheet at http://localhost:3456/sheet/edit.
 
 | File | Role |
@@ -115,6 +117,7 @@ To try the Google Sheet connection without touching a real sheet, run `npm run d
 | `extension/base.css`, `icons.js`, `fonts/` | Shared look: fonts, colors, controls and line icons |
 | `extension/background.js` | Saving jobs (Apply, menu, popup, shortcut), the confirmation card, the Google Sheet connection |
 | `extension/store.js` | The job list in extension storage, and the status colors |
+| `extension/dev.js` | Made-up jobs for the developer button (`app.html?dev`) |
 | `extension/export.js` | CSV, Excel (.xlsx) and copy-for-Sheets export; CSV import |
 | `extension/content.js` | Notices Apply clicks on job sites |
 | `extension/popup.*` | The toolbar button |

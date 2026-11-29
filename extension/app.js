@@ -24,7 +24,7 @@
   const MAX_WIDTH = 1600;
   const MAX_FIT = 800;
   const LAYOUT_KEY = 'tableLayout'; /* chrome.storage.local: { order: [field, ...], widths: { field: px }, hidden: [field, ...], compact } */
-  const MENUS = [['#viewBtn', '#viewMenu'], ['#exportBtn', '#exportMenu']];
+  const MENUS = [['#statusBtn', '#statusFilterMenu'], ['#viewBtn', '#viewMenu'], ['#exportBtn', '#exportMenu']];
   /* "Add a job" form: [field, columns out of 6] so every row is full */
   const FORM_LAYOUT = [['link', 6], ['company', 3], ['title', 3], ['status', 3], ['source', 3],
     ['dateApplied', 2], ['interviewDate', 2], ['salary', 2], ['contactPerson', 3], ['contactEmail', 3], ['notes', 6]];
@@ -145,7 +145,7 @@
 
   function render() {
     if (state.headStale) renderHead(); /* only after sorting or a column change, so headings stay put */
-    renderChips();
+    renderStatusFilter();
     renderRows();
     renderSelection();
   }
@@ -164,19 +164,57 @@
     if (state.renderQueued) { state.renderQueued = false; queueRender(); }
   }
 
-  function renderChips() {
+  /** The status filter: a dropdown of the statuses in use, each with how many jobs have it. */
+  function renderStatusFilter() {
     const counts = new Map();
     state.jobs.forEach((j) => { const k = String(j.status || '').trim().toLowerCase(); counts.set(k, (counts.get(k) || 0) + 1); });
     if (state.status !== null && !counts.get(state.status)) state.status = null;
-    const chip = (value, label, n) => h('button', {
-      type: 'button', class: 'chip' + (value !== null ? ' tone-' + jtToneOf(label) : ''), 'aria-pressed': String(state.status === value),
-      onclick: () => { state.status = value; render(); },
-    }, value !== null ? h('span', { class: 'dot', 'aria-hidden': 'true' }) : null, label, h('span', { class: 'n' }, String(n)));
-    const chips = state.jobs.length ? [chip(null, 'All', state.jobs.length)] : [];
-    statusOptions().forEach((s) => { const n = counts.get(s.toLowerCase()); if (n) chips.push(chip(s.toLowerCase(), s, n)); });
-    if (counts.get('')) chips.push(chip('', 'No status', counts.get('')));
-    $('#chips').replaceChildren(...chips);
-    $('#chips').hidden = !chips.length;
+    /* value: null shows every job, '' those without a status */
+    const choices = [{ value: null, label: 'All statuses', n: state.jobs.length }];
+    statusOptions().forEach((s) => { const n = counts.get(s.toLowerCase()); if (n) choices.push({ value: s.toLowerCase(), label: s, n }); });
+    if (counts.get('')) choices.push({ value: '', label: 'No status', n: counts.get('') });
+    const dot = ({ value, label }) => h('span', { class: 'status-dot ' + (value === null ? 'blank' : value ? 'tone-' + jtToneOf(label) : 'none'), 'aria-hidden': 'true' });
+
+    const menu = $('#statusFilterMenu');
+    const focused = Array.from(menu.querySelectorAll('button')).indexOf(document.activeElement);
+    const items = choices.map((c) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(state.status === c.value), onclick: () => chooseStatus(c.value) },
+      dot(c), h('span', {}, c.label), h('span', { class: 'n' }, String(c.n)), icon('check', 'check')));
+    if (items.length > 1) items.splice(1, 0, h('div', { class: 'menu-sep', role: 'separator' }));
+    menu.replaceChildren(...items);
+    if (focused >= 0) { /* the jobs changed while it was open */
+      const buttons = menu.querySelectorAll('button');
+      buttons[Math.min(focused, buttons.length - 1)].focus({ preventScroll: true });
+    }
+
+    const current = choices.find((c) => c.value === state.status) || choices[0];
+    $('#statusBtnValue').replaceChildren(current.value === null ? icon('filter') : dot(current), h('span', {}, current.label));
+    $('#statusBtn').setAttribute('aria-label', 'Filter by status: ' + current.label);
+    $('#statusFilter').hidden = !state.jobs.length;
+  }
+
+  function chooseStatus(value) {
+    state.status = value;
+    closeMenus();
+    render();
+    $('#statusBtn').focus();
+  }
+
+  function onStatusFilterKey(e) {
+    if (moveInMenu($('#statusFilterMenu'), e)) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMenus(); $('#statusBtn').focus(); }
+    else if (e.key === 'Tab') { $('#statusBtn').focus(); closeMenus(); } /* Tab carries on from the button */
+    else if (e.key === 'Delete') e.preventDefault(); /* not "delete the selected rows" while choosing */
+  }
+
+  /** Up, Down, Home and End move between a menu's choices. */
+  function moveInMenu(menu, e) {
+    const items = Array.from(menu.querySelectorAll('button'));
+    const i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+    if (to === undefined) return false;
+    e.preventDefault();
+    items[(to + items.length) % items.length].focus();
+    return true;
   }
 
   /** "How to add jobs" says when saving on Apply is switched off. */
@@ -543,11 +581,8 @@
   function statusMenu(label, current, pick, { escape, tab }, show = statusPill) {
     const now = String(current || '').trim().toLowerCase();
     const onkeydown = (e) => {
-      const items = Array.from(menu.querySelectorAll('button'));
-      const i = items.indexOf(document.activeElement);
-      const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
-      if (to !== undefined) { e.preventDefault(); items[(to + items.length) % items.length].focus(); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); escape(); }
+      if (moveInMenu(menu, e)) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); escape(); }
       else if (e.key === 'Tab') tab(e);
     };
     const menu = h('div', { class: 'menu menu-float', role: 'menu', tabindex: '-1', 'aria-label': label, onkeydown });
@@ -853,7 +888,7 @@
     if (msgBox) note(msgBox, 'ok', text);
   }
 
-  /** Close the View and Export menus (except `keep`). */
+  /** Close the toolbar's menus (except `keep`). */
   function closeMenus(keep) {
     MENUS.forEach(([button, menu]) => {
       if (menu === keep) return;
@@ -902,6 +937,13 @@
     $('#importDialog').close();
     added.forEach((j) => markFresh(j.id));
     toast('Imported ' + plural(added.length, 'job') + '.', { action: 'Undo', run: () => jtDeleteJobs(added.map((j) => j.id)) });
+  }
+
+  /* the developer button (see dev.js) */
+  async function addDummyJobs() {
+    const added = await jtAddJobs(jtDummyJobs(50));
+    added.forEach((j) => markFresh(j.id));
+    toast('Added ' + plural(added.length, 'dummy job') + '.', { action: 'Undo', run: () => jtDeleteJobs(added.map((j) => j.id)) });
   }
 
   /* ------------------------------------------------------------ settings */
@@ -1018,6 +1060,8 @@
 
   function wire() {
     $('#manualBtn').addEventListener('click', openJobDialog);
+    $('#devAddBtn').hidden = !new URLSearchParams(location.search).has('dev');
+    $('#devAddBtn').addEventListener('click', addDummyJobs);
     $('#jobForm').addEventListener('submit', saveDialogJob);
     $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderRows(); });
     $('#rows').addEventListener('click', (e) => {
@@ -1045,6 +1089,8 @@
       closeDefaultStatusMenu();
     });
 
+    $('#statusBtn').addEventListener('click', () => { if (toggleMenu('#statusBtn', '#statusFilterMenu')) focusChoice($('#statusFilterMenu')); });
+    $('#statusFilterMenu').addEventListener('keydown', onStatusFilterKey);
     $('#viewBtn').addEventListener('click', () => toggleMenu('#viewBtn', '#viewMenu'));
     $('#showAllColumns').addEventListener('click', () => { state.layout.hidden = []; changeLayout(); });
     $('#rowHeight').addEventListener('click', (e) => {
