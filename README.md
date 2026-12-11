@@ -1,126 +1,132 @@
-# Job Tracker
+# Jobsave
 
-A Chrome / Edge extension that saves the jobs you apply to on JobStreet, Indeed, LinkedIn and company career sites into your own job list. View, edit, search and export the list in the Job Tracker page; Google Sheets is optional.
+A Chrome / Edge extension that saves the jobs you apply to on JobStreet, Indeed, LinkedIn and company career sites into your own job list. View, edit, search and export the list in the Jobsave page.
 
 ## What you get
 
 **Saving jobs**
-- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows its title and company, with **Undo**. If Apply takes you to the application in a new tab, even on the company's own site, the card shows there too. On pages browsers keep extensions out of, such as PDFs, a desktop notification says it instead.
-- **Right-click** a job page: **Job Tracker > Add this job**.
-- The toolbar button, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or **Add manually** on the Job Tracker page.
+- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows its title and company and the sheet it went into, with **Undo**. If Apply takes you to the application, in the same tab or a new one, the card shows there too, once: the application's next steps (**Continue**) don't bring it back. On a company's own site that needs your OK first (see [What the extension can access](#what-the-extension-can-access)); until then, and on pages browsers keep extensions out of, such as PDFs, a desktop notification says it instead.
+- **Settings > Confirmation card > Card style** chooses that card: **Default** (title, company and sheet, **Undo**, **Open Jobsave**), **Minimal** (one line, *Added to Jobsave*, with **Undo**) or **Hidden** (nothing on the page; the Jobsave icon in the toolbar shows a tick). Jobs you add yourself (right-click, toolbar button, shortcut) always get the full card. **Card appearance** makes the card Light, Dark or System (like your computer; the default), and **Test** shows a sample of the card you chose.
+- **Right-click** a job page: **Jobsave > Add this job**.
+- The toolbar button, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or **Add manually** on the Jobsave page.
+- **Save jobs to**, in the toolbar button's window, chooses the sheet new jobs go into, however you save them. It's the sheet open on the Jobsave page, which switches to it too. When **Add this job** can't save the job, that window says why, with no desktop notification as well.
 
-Each job gets the company, job title, source, a clean link (e.g. `https://ph.jobstreet.com/job/88412345`), the salary (`₱60,000 – ₱80,000`), the work setup (On-site, Remote or Hybrid), today's date, the status `Waiting for response`, and the first email address in the description, if any. Jobs you already saved aren't added twice, even from a different link to the same posting. That needs a job number in the link: on JobStreet it's taken from the job's own **Quick apply** button, so a job open in a panel over the results is recognised correctly.
+Each job gets the company, job title, source, a clean link (e.g. `https://ph.jobstreet.com/job/88412345`), the salary (`₱60,000 – ₱80,000`), the work setup (On-site, Remote or Hybrid), today's date, the status `Waiting for response`, and the first email address in the description, if any. Jobs you already saved aren't added twice, even from a different link to the same posting. Where the page's address doesn't say which job is open (Indeed's home page, for one), the same title at the same company counts as the same job; the card then offers **Add anyway**. That needs a job number in the link: on JobStreet it's taken from the job's own **Quick apply** button, so a job open in a panel over the results is recognised correctly.
 
 The salary comes from the site's salary field. When there isn't one, a labelled line in the job description is used, such as *Salary Range: 50,000 to 60,000 Php* (also **Salary:**, **Pay:**, **Compensation:** and the like). Unlabelled amounts are left out, and things like "13th month pay" aren't mistaken for a salary.
 
 **Work Setup** comes from what the posting says, in this order: the site's own label (such as *Hybrid work*), its location (*Makati City (Hybrid)*), a labelled line in the description (*Work Set-up: Hybrid*, *Work Arrangement: WFH*), the page's job data, the title (*Developer (Remote)*, *Developer - Full Onsite*), or a clear phrase in the description (*full onsite*, *permanent WFH*, *hybrid set-up*). When it says none of these, or the description says different things, the cell is left blank for you to pick. Saved jobs with a blank cell are filled in from their saved location or title after an update that reads these better.
 
-**The Job Tracker page** (toolbar button > **Open Job Tracker**)
+**The Jobsave page** (toolbar button > **Open Jobsave**)
 - An editable table with the columns of the old sheet, plus **Work Setup** beside Salary Range.
-- The top bar, the bar with search and the buttons, the column headings, the checkboxes and the footer with the keyboard shortcuts stay in place while you scroll. The page itself scrolls, not a box around the table, so when the columns are wider than the window, the sideways scrollbar is at the bottom of the window.
+- The top bar, the bar with search and the buttons, the column headings, the checkboxes and the footer (sheets on the left, keyboard shortcuts on the right) stay in place while you scroll. The page itself scrolls, not a box around the table, so when the columns are wider than the window, the sideways scrollbar is at the bottom of the window.
 - Click a cell to edit it; <kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> and the arrow keys move between cells.
 - Arrange the columns like in a spreadsheet: **drag a heading** to move a column, **drag its right edge** to resize it, or **double-click the edge** to fit the column to what's in it (up to 800 pixels). <kbd>Esc</kbd> cancels a drag. Your layout is remembered.
 - The **last column** fills the rest of the window until you drag or double-click its right edge. After that it keeps that width and the table ends there (to widen it past the window, hold the mouse at the window's side). **View > Reset table to default** makes it fill again.
 - **Click a status** to choose another from a menu of colored labels. **Work Setup** works the same way: On-site, Remote, Hybrid or Not set.
-- **Right-click a row** for **Copy** (rows to paste into Google Sheets) and **Delete** (with Undo). On a checked row they apply to every checked row. The <kbd>Menu</kbd> key or <kbd>Shift</kbd>+<kbd>F10</kbd> opens it from a cell. Right-clicking a link keeps the browser's own menu, for opening or copying the link.
+- **Right-click a row** for **Copy** (rows to paste into Google Sheets, or into another sheet here), **Paste** (after a Copy), **Favorite**, **Move to** another sheet (with Undo) and **Delete** (to the trash, with Undo). On a checked row they apply to every checked row. The <kbd>Menu</kbd> key or <kbd>Shift</kbd>+<kbd>F10</kbd> opens it from a cell. Right-clicking a link keeps the browser's own menu, for opening or copying the link.
+- **Favorites:** tick jobs and click **Favorite** in the bar that appears (next to Copy), or right-click a job and choose **Favorite**. A favorite has a star by its title and stays at the top of the table, however you sort it. Choose **Favorites** in the status filter to see only them. When every chosen job is a favorite already, the button says **Unfavorite**.
 - The **View** menu hides or shows columns, switches between comfortable and compact rows, and resets the table. Hidden columns are still searched and still exported.
-- Search, a status filter (a dropdown beside the search box that shows how many jobs each status has, with the number of jobs shown next to it), sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears above the footer. The bar also shows the keyboard shortcuts.
-- With rows selected, <kbd>Esc</kbd> clears the selection and <kbd>Delete</kbd> deletes the selected rows, with **Undo** available. These shortcuts leave cell editing and dialogs to handle their own keys.
+- Search, a status filter (a dropdown beside the search box that shows how many jobs each status has, how many are favorites and how many are in the trash, with the number of jobs shown next to it), sorting by any column (click its heading), and delete with Undo: tick the rows, then **Delete** in the bar that appears above the footer. The bar also shows the keyboard shortcuts.
+- **Tick rows by dragging:** press a row's checkbox and, still holding the button, move up or down: every row you pass is ticked (or unticked, if the first one was ticked). Moving back unticks the rows you leave; near the headings or the footer the page scrolls. <kbd>Esc</kbd> before letting go puts them back as they were.
+- **Pages:** the table shows 50 jobs at a time. With more, the count beside the filter says which ones (*51–100 of 230 jobs*) and the arrows next to it go to the page before and after. Searching, filtering or sorting starts again from the first page. The checkbox in the headings ticks the jobs on the page; the bar then offers **Select all 230**. Exports and Copy take every page.
+- **The trash:** deleted jobs go to the trash rather than away. Choose **Trash** at the bottom of the status filter to see them; tick them (or right-click one) and choose **Restore** to put them back in the list, or **Delete forever** (<kbd>Delete</kbd>) to remove them for good, which still offers **Undo** for a few seconds. Jobs in the trash can't be edited, aren't counted or exported with the rest, and don't count as already saved: applying to one again saves it anew.
+- **Sheets:** up to three separate lists, as tabs at the bottom left (**+** adds one). Each has its own jobs, filter, trash and pages; the open sheet is where new jobs go, whether saved from a job site, added by hand or imported, and a job counts as already saved only if it's in that sheet. Double-click a tab (or press <kbd>F2</kbd> on it) to rename it; the arrow on each tab, or a right-click, has **Rename**, **Duplicate** and **Delete**. **Duplicate** makes *Copy of …* beside it, with copies of its jobs (not those in its trash), and opens it. Deleting a sheet asks first, then deletes it with all its jobs, those in its trash too, for good (no Undo); the last sheet can't be deleted. The table's columns and layout are the same in every sheet.
+- **Jobs from one sheet to another:** right-click a job (or one of the ticked jobs) and choose **Move to** and the sheet. To copy them instead, **Copy** them (right-click, or tick them and press <kbd>Ctrl</kbd>+<kbd>C</kbd>), open the other sheet, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> or right-click the table and choose **Paste**. Jobs that sheet already has are skipped; when it has them all, the message offers **Paste anyway**. Pasting works in another Jobsave tab too, but not into the trash.
+- With rows selected, <kbd>Esc</kbd> clears the selection and <kbd>Delete</kbd> moves the selected rows to the trash (in the trash, deletes them forever), with **Undo** available. These shortcuts leave cell editing and dialogs to handle their own keys.
 - **How to add jobs** (top bar, next to Settings) explains every way to save a job.
-- Light and dark mode follow your system setting. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
+- **Settings > Theme**: **System** (the default) follows your computer's light or dark setting, or choose **Light** or **Dark** to keep one. The toolbar button's window follows it too; the card on job sites stays as it is. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
+- **Website** (top bar, left of **How to add jobs**) opens Jobsave’s website in a new tab. In a narrow window it shows only its globe icon.
+- **Settings > About**: the version, the website and, once filled in (`extension/links.js`), **Leave a tip** and the privacy policy. With a tip page set, **Leave a tip** is also in the top bar (only its heart in a narrow window).
 - Jobs you save from other tabs appear right away.
 
 **Export and import**
-- **Download CSV** or **Download Excel (.xlsx)** (real dates, clickable links, frozen header). The columns are in the order you've arranged them in the table. Hidden columns are included, so a download is a full copy.
+- **Download CSV** or **Download Excel (.xlsx)** (real dates, clickable links, frozen header). The columns are in the order you've arranged them in the table, then a **Favorite** column (Yes for favorites). Hidden columns are included, so a download is a full copy, and **Import CSV** reads the favorites back.
 - **Copy rows for Google Sheets** to paste into a sheet: the column headings, then a row per job, in the same column order.
-- Select rows with their checkboxes and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd> on Mac) to copy them for Google Sheets. When editing a cell or selecting text, the shortcut copies that text as usual.
-- **Import CSV** brings in a list from a spreadsheet, skipping jobs you already have.
+- Select rows with their checkboxes and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd> on Mac) to copy them for Google Sheets, or to paste into another of your sheets with <kbd>Ctrl</kbd>+<kbd>V</kbd>. When editing a cell or selecting text, the shortcut copies that text as usual.
+- **Import CSV** brings in a list from a spreadsheet into the open sheet, skipping jobs it already has.
+- Downloads and copies take the open sheet's jobs.
 
 ## Install (2 minutes)
 
 1. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and choose this project's `extension` folder. The Job Tracker page opens.
-3. Pin the extension: click the puzzle-piece icon in the toolbar, then the pin next to **Job Tracker**.
+2. Click **Load unpacked** and choose this project's `extension` folder. The Jobsave page opens.
+3. Pin the extension: click the puzzle-piece icon in the toolbar, then the pin next to **Jobsave - Automatic Job Tracker** (its full name, as in the Chrome Web Store; elsewhere it's just Jobsave).
 
-**Moving from your Google Sheet:** in the sheet choose **File > Download > Comma-separated values (.csv)**, then click **Import CSV** in Job Tracker. Columns are matched by name; dates like `2026-11-28`, `11/28/2026` and `Nov 28, 2026` are understood.
+**Moving from your Google Sheet:** in the sheet choose **File > Download > Comma-separated values (.csv)**, then click **Import CSV** in Jobsave. Columns are matched by name; dates like `2026-11-28`, `11/28/2026` and `Nov 28, 2026` are understood.
 
 ## Your data
 
-Your jobs are stored by the extension in this browser profile. They don't sync to other computers or browsers, and **removing the extension deletes them**, so download a copy (Export) now and then. To move to another computer, Download CSV here and use Import CSV there.
+Your jobs are stored by the extension in this browser profile. Signed out, they don't sync to other computers or browsers, and **removing the extension deletes them**, so download a copy (Export) now and then. To move to another computer, Download CSV here and use Import CSV there.
 
-Nothing is sent anywhere unless you connect a Google Sheet (below).
+**Signed in** (Settings > Account > **Sign in with Google**, once it's set up, see below): your job list is also kept in your account, saved as you go, and comes back on any computer where you sign in. The jobs already in the browser join the account's when you sign in; when both computers changed the same job, the later change wins. Signing out keeps the jobs in the browser. Your sheets go with them, so every computer has the same sheets with each job in its own; which sheet is open (where new jobs go) is up to each computer. Sheets you had before signing in are added to the account's, up to three. **Delete account** (same place, asked twice) deletes the account and the copy of the jobs saved in it; the jobs in the browser stay.
+
+Signed out, nothing is sent anywhere. Signed in, your jobs go only to the Supabase project named in `extension/cloud-config.js`, where each account can reach only its own jobs.
 
 ## What the extension can access
 
 - **Job sites** (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, Greenhouse, Lever, Workday, SmartRecruiters, Workable, Ashby): to notice Apply clicks and read jobs.
-- **All other websites**: only to show the card on the page Apply takes you to, often a company's own site. Those pages aren't read; Job Tracker reads one only when you right-click it or use the toolbar button there.
-- **script.google.com** and **localhost**: only for the optional Google Sheet connection.
+- **All other websites**, only if you allow it: to show the card on the page Apply takes you to, often a company's own site. Jobsave asks the first time it's needed: after an Apply that leads to such a site, the desktop notification offers **Show the card on every site**, and the Jobsave page shows a bar with **Allow** and **Not now**; Chrome then asks you to confirm. It's also a switch in **Settings > Confirmation card > Show the card on every site**, which takes it back too. Those pages aren't read; Jobsave reads one only when you right-click it or use the toolbar button there (that click gives it the page). Versions before 1.12.0 had this access from the start, and keep it after updating.
+- **Alarms** (a check for changes from your other computers every 5 minutes): only for Settings > Account. Signing in happens in the Jobsave tab itself: it goes to Google and comes back to the extension's small `signin.html` page, which only Google's and Supabase's sign-in pages may send you to.
 
-## Optional: Google Sheets
+## Using Google Sheets
 
-The simple ways need no setup:
+There's no connection to Google Sheets, but two ways to get your jobs into one:
 - **Export > Download CSV**, then in Google Sheets **File > Import > Upload**, as a new sheet.
 - **Export > Copy rows for Google Sheets**, then click cell A1 of an empty sheet and paste.
 
-Both start with the column headings and follow the column order of your table, hidden columns included. To add to a sheet that already has jobs, paste below its last row and delete the pasted headings; its columns need to be in the same order. That includes **Work Setup**: give an older sheet a column of that name in the same place first.
-
-To have jobs added to a sheet automatically, set up the Job Tracker web app (a small Google Apps Script attached to the sheet). Then in Job Tracker open **Settings > Google Sheets**, paste its address, and turn on **Also add each new job to the sheet**. **Send all jobs to the sheet now** copies everything, skipping jobs already there. The web app writes into your **Job Updates** table, so the table keeps its formatting and dropdowns. It fills the columns the table has, matched by name, so add a **Work Setup** column to get that too.
-
-### Set up the web app (about 10 minutes)
-
-**Option A: copy and paste**
-
-1. Open your sheet and go to **Extensions > Apps Script**.
-2. Click **Project Settings** (gear icon) and tick **Show "appsscript.json" manifest file in editor**.
-3. In the **Editor**, replace `appsscript.json` with `src/appsscript.json`, and `Code.gs` with `src/Code.js`.
-4. Add files with **+**, named exactly: **Script** `Job` (`src/Job.js`), **Script** `Bookmarklet` (`src/Bookmarklet.js`), **HTML** `Index` (`src/Index.html`).
-5. **Save**, then **Deploy > New deployment > Web app**. Set Execute as **Me** and Who has access **Only myself**.
-6. Click **Deploy > Authorize access**. Google says it "hasn't verified this app" because it's your own private script: choose **Advanced > Go to ... (unsafe) > Allow**.
-7. Open the **Web app** URL. Under **Job Tracker extension**, click **Copy**, then paste the address in Job Tracker's Settings.
-
-**Option B: with clasp, from this folder**
-
-```sh
-npm install
-npm run link -- <SCRIPT_ID>   # Script ID: Extensions > Apps Script > Project Settings
-npx clasp login               # first turn on "Google Apps Script API" at https://script.google.com/home/usersettings
-npm run deploy                # web app URL: https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec
-```
-
-**After changing the code**, update the existing deployment so its address stays the same: `npm run redeploy -- <DEPLOYMENT_ID>`, or in the editor **Deploy > Manage deployments >** pencil **> New version > Deploy**.
-
-The web app page also works on its own, e.g. on a phone: paste a link, add jobs by hand, or use its **Track job** bookmark in browsers without the extension. Its settings (`TABLE_NAME`, `DEFAULT_STATUS`, ...) are at the top of `Code.js`.
+Both start with the column headings and follow the column order of your table, hidden columns included. The CSV also ends with a Favorite column; copied rows don't have it. To add to a sheet that already has jobs, paste below its last row and delete the pasted headings; its columns need to be in the same order. That includes **Work Setup**: give an older sheet a column of that name in the same place first.
 
 ## Troubleshooting
 
 - **Clicking Apply did nothing.** Check that **Add jobs when I click Apply** is on (Settings, or the toolbar button). Job pages that were open while you reloaded the extension work without a refresh; if one still does nothing, refresh it. The right-click menu works either way.
-- **No card on a company's site.** Reload Job Tracker if it offers to, and check that its **Site access** is **On all sites** (`chrome://extensions` > Job Tracker > **Details**). For pages browsers keep extensions out of, such as PDFs, you get a desktop notification instead: allow your browser's notifications in Windows **Settings > System > Notifications**, with **Do not disturb** off.
-- **The card on job sites or the Apply button doesn't match this guide.** After the files change, Chrome keeps running the old version on job sites until the extension is reloaded, while the Job Tracker page already looks new. The page then shows **Reload Job Tracker**: click it (your jobs stay), or click **Reload** for Job Tracker in `chrome://extensions`.
-- **LinkedIn says "No job details on this page".** Reload Job Tracker in `chrome://extensions`, then refresh LinkedIn and open a job in the details panel before using Apply or the right-click menu. The reader supports the search-results view as well as individual job pages, including jobs you've already applied to (no Apply button): it then works from the job's **About the job** section, so let that section load first.
-- **A saved job is missing its salary.** After reloading the extension and refreshing the posting, use **Job Tracker > Add this job** again. If the page supplies a salary and the saved salary is empty, the existing row is updated and the card says **Salary added to saved job**. An existing salary and your other saved fields are kept.
+- **No card on a company's site.** Reload Jobsave if it offers to, check that **Settings > Confirmation card > Card style** isn't **Hidden**, and turn on **Show the card on every site** there (or set **Site access** to **On all sites** in `chrome://extensions` > Jobsave > **Details**). For pages browsers keep extensions out of, such as PDFs, you get a desktop notification instead: allow your browser's notifications in Windows **Settings > System > Notifications**, with **Do not disturb** off.
+- **The card on job sites or the Apply button doesn't match this guide.** After the files change, Chrome keeps running the old version on job sites until the extension is reloaded, while the Jobsave page already looks new. The page then shows **Reload Jobsave**: click it (your jobs stay), or click **Reload** for Jobsave in `chrome://extensions`.
+- **LinkedIn says "No job details on this page".** Reload Jobsave in `chrome://extensions`, then refresh LinkedIn and open a job in the details panel before using Apply or the right-click menu. The reader supports the search-results view as well as individual job pages, including jobs you've already applied to (no Apply button): it then works from the job's **About the job** section, so let that section load first.
+- **A saved job is missing its salary.** After reloading the extension and refreshing the posting, use **Jobsave > Add this job** again. If the page supplies a salary and the saved salary is empty, the existing row is updated and the card says **Salary added to saved job**. An existing salary and your other saved fields are kept.
 - **A field is missing or wrong.** Sites change their pages from time to time. Click the cell and fix it. The page readers are in `src/Bookmarklet.js`.
-- **Google Sheets: "didn't answer".** The connection uses your Google sign-in in this browser. Open the web app once while signed in to the account that owns the sheet. If you're signed in to several Google accounts, the sheet's owner must be the default one.
+
+## Saving to an account (Supabase)
+
+Sign-in needs a free [Supabase](https://supabase.com) project, set up once by whoever installs Jobsave. Until then Settings > Account says it isn't set up, and everything works in the browser as before.
+
+1. **Create the project.** At supabase.com, create a project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql): it makes the `jobs` table, the rules that keep each account's jobs to itself, size limits (100 kB a job, 10,000 per account) and the function behind **Delete account**. It's safe to run again after it changes; do so when you update Jobsave.
+2. **Google sign-in client.** In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), set up the OAuth consent screen, then **Create credentials > OAuth client ID > Web application**. Under **Authorized redirect URIs** add `https://<project-ref>.supabase.co/auth/v1/callback` (Supabase shows this address in step 3).
+3. **Turn on Google in Supabase.** **Authentication > Sign In / Providers > Google**: enable it and paste the client ID and secret from step 2.
+4. **Let the extension receive the sign-in.** **Authentication > URL Configuration > Redirect URLs**: add `chrome-extension://*/signin.html` (Jobsave's own page that Google sends the tab back to; the `*` stands for the extension's ID, so Chrome and Edge both work). Without it, signing in ends on Supabase's Site URL instead (usually a `localhost` page that doesn't load).
+5. **Point the extension at the project.** In **Project Settings > API keys** (or **Data API**), copy the project URL and the **anon** public key into [`extension/cloud-config.js`](extension/cloud-config.js). Both are meant to be public: the rules from step 1 do the protecting.
+6. **Turn off email sign-in.** **Authentication > Sign In / Providers > Email**: disable it. Jobsave only uses Google, and an open email sign-up would let anyone make accounts with the public key.
+7. **Reload Jobsave** (`chrome://extensions` > **Reload**, or the button the page offers). Then Settings > Account > **Sign in with Google**.
+
+While Google's consent screen is in "Testing", only the Google accounts you add as test users can sign in (up to 100). To let anyone sign in, publish the consent screen; Google may ask to review it.
 
 ## Development
 
 ```sh
 npm install
 npm test                  # all tests
-npm run build:extension   # after changing src/Job.js or src/Bookmarklet.js (also copies the fonts); then reload the extension
-npm run dev               # local preview of the web app with a practice sheet (http://localhost:3456)
+npm run build:extension   # after changing src/Job.js or src/Bookmarklet.js (also copies the fonts, and the landing page's fonts and icons); then reload the extension
+npm run package           # dist/jobsave-<version>.zip, the file to upload to the Chrome Web Store or Edge Add-ons
 ```
 
-The `test/` folder is not part of this repository. `npm test` and `npm run dev` (which uses the tests' practice sheet) work only in a copy that has it.
+`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key; raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (tip page, privacy policy; the website is in already) before a release; blank ones aren't shown.
 
-To fill the table with made-up jobs, open the Job Tracker page with `?dev` at the end of its address (`chrome-extension://<ID>/app.html?dev`) and click **Add 50 dummy jobs**. They're saved in the same list as your own jobs. To remove them later, search for `Dummy job`, tick the box in the table's header and click **Delete**.
+The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 
-To try the Google Sheet connection without touching a real sheet, run `npm run dev` and paste `http://localhost:3456/` in Job Tracker's Settings. Jobs then go to the practice sheet at http://localhost:3456/sheet/edit.
+**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Chrome Web Store and Edge Add-ons listings, the privacy policy, the tip page and the contact email). Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`.
+
+To fill the table with made-up jobs, open the Jobsave page with `?dev` at the end of its address (`chrome-extension://<ID>/app.html?dev`) and click **Add 50 dummy jobs**. They're saved in the same list as your own jobs. To remove them later, search for `Dummy job`, tick the box in the table's header, click **Select all** in the bar if there's more than a page, and click **Delete**; then delete them forever from the trash.
 
 | File | Role |
 | --- | --- |
-| `extension/app.*` | The Job Tracker page: table, editing, import, export, settings |
-| `extension/base.css`, `icons.js`, `fonts/` | Shared look: fonts, colors, controls and line icons |
-| `extension/background.js` | Saving jobs (Apply, menu, popup, shortcut), the confirmation card, the Google Sheet connection |
+| `extension/app.*` | The Jobsave page: table, editing, import, export, settings |
+| `extension/base.css`, `theme.js`, `icons.js`, `fonts/` | Shared look: fonts, the light and dark colors (`theme.js` applies the chosen one), controls and line icons |
+| `extension/background.js`, `toast.js` | Saving jobs (Apply, menu, popup, shortcut); the confirmation card and the code that draws it |
+| `extension/cloud.js`, `cloud-config.js` | Google sign-in and keeping the job list in the Supabase project the config names |
+| `extension/links.js` | Jobsave's website (the **Website** button), tip page and privacy policy (Settings > About) |
+| `supabase/schema.sql` | The Supabase table, its row-level security, limits and account deletion; run in the project's SQL Editor |
+| `extension/signin.*` | Where Google sends the tab back after signing in |
+| `scripts/package-extension.mjs` | Builds the store upload (`npm run package`) |
 | `extension/store.js` | The job list in extension storage, and the status colors |
 | `extension/dev.js` | Made-up jobs for the developer button (`app.html?dev`) |
 | `extension/export.js` | CSV, Excel (.xlsx) and copy-for-Sheets export; CSV import |
@@ -128,6 +134,5 @@ To try the Google Sheet connection without touching a real sheet, run `npm run d
 | `extension/popup.*` | The toolbar button |
 | `src/Bookmarklet.js` | Reads job details from a page (copied to `extension/extractor.js`) |
 | `src/Job.js` | Clean-up rules: links, salary, duplicates (copied to `extension/job.js`) |
-| `src/Brand.js` | JT monogram geometry; the extension build generates its SVG and transparent PNG icons |
-| `src/Code.js`, `src/Index.html` | The optional Google Sheets web app |
-| `scripts/dev-server.mjs` | `npm run dev` |
+| `src/Brand.js` | The logo (Keepsake: a J whose dot is a bookmark): its path and colors. The extension build draws the pages' J, the toolbar icons and the app icon from it, and the landing page's icons |
+| `docs/` | The landing page (`index.html`, `styles.css`, `script.js`); `docs/assets` holds its fonts and icons (copied by the build) and its share picture |

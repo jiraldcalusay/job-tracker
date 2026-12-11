@@ -1,16 +1,16 @@
 /**
- * Job Tracker extension: the job list.
+ * Jobsave extension: the job list.
  *
  * Jobs live in chrome.storage.local, one entry per job ("job:<id>"), so the
- * background (adding from job sites) and the Job Tracker page (editing) never
+ * background (adding from job sites) and the Jobsave page (editing) never
  * overwrite each other's changes. Uses job.js (jobKey_) for spotting duplicates.
  */
 var JT_PREFIX = 'job:';
-/* set by "Reload Job Tracker" so the reloaded extension opens the page again */
+/* set by "Reload Jobsave" so the reloaded extension opens the page again */
 var JT_REOPEN_KEY = 'reopenTracker';
 /* Chrome reads these again only when the extension is reloaded (its pages are read on every visit).
    JT_FILES_KEY holds their fingerprint from the last load, so the page can tell they've changed. */
-var JT_LOADED_FILES = ['manifest.json', 'background.js', 'content.js', 'extractor.js', 'job.js', 'store.js'];
+var JT_LOADED_FILES = ['manifest.json', 'background.js', 'content.js', 'extractor.js', 'job.js', 'store.js', 'cloud-config.js', 'cloud.js', 'toast.js'];
 var JT_FILES_KEY = 'loadedFiles';
 
 /** A short fingerprint (FNV-1a) of JT_LOADED_FILES as they are on disk now. */
@@ -42,7 +42,7 @@ var JT_FIELDS = [
 
 var JT_STATUSES = ['To apply', 'Applying', 'Applied', 'Waiting for response', 'Interview scheduled', 'Interviewed', 'Offer', 'Rejected', 'Withdrawn'];
 
-/** The color of each status, on the Job Tracker page and the card shown on job sites. */
+/** The color of each status, on the Jobsave page and the card shown on job sites. */
 var JT_TONES = { 'to apply': 'gray', applying: 'pink', applied: 'cyan', 'waiting for response': 'amber', 'interview scheduled': 'blue',
   interviewed: 'indigo', offer: 'offer', hired: 'offer', rejected: 'red', withdrawn: 'gray', 'no response': 'gray' };
 function jtToneOf(status) {
@@ -57,8 +57,24 @@ function jtHueOf(name) {
   return hue >= 55 && hue < 195 ? hue + 140 : hue; /* olive to teal become blue to pink */
 }
 
-/** Settings (chrome.storage.sync). appUrl etc. are the optional Google Sheets connection. */
-var JT_SETTINGS = { autoOnApply: true, defaultStatus: 'Waiting for response', appUrl: '', sheetSync: false, tableName: '', sheetName: '', sheetUrl: '' };
+/** Settings (chrome.storage.sync). */
+var JT_SETTINGS = { autoOnApply: true, defaultStatus: 'Waiting for response',
+  theme: 'system', /* Settings > Theme: see theme.js */
+  cardStyle: 'full', /* the card after Apply: 'full' (title and company), 'minimal' (one line) or 'hidden' */
+  cardMode: 'system' /* the card's look: 'system' (like the computer), 'light' or 'dark' */ };
+
+/*
+ * Showing the card on any site (company career sites an application moves on to) needs access to
+ * all sites, which is optional (manifest.json): asked for the first time a card couldn't be drawn
+ * without it, or from Settings. JT_SITE_ASK_KEY (chrome.storage.local) remembers that ask:
+ * { at, answered: '' (not yet) | 'yes' | 'no' }.
+ */
+var JT_ALL_SITES = ['*://*/*'];
+var JT_SITE_ASK_KEY = 'siteAccessAsk';
+
+function jtHasAllSites() {
+  return chrome.permissions.contains({ origins: JT_ALL_SITES }).catch(function () { return false; });
+}
 
 function jtSettings() {
   return chrome.storage.sync.get(JT_SETTINGS);
@@ -115,6 +131,7 @@ function jtShape(fields) {
   JT_FIELDS.forEach(function (f) { job[f.key] = String(fields[f.key] == null ? '' : fields[f.key]).trim(); });
   job.location = String(fields.location || '').trim();
   job.workType = String(fields.workType || '').trim();
+  if (fields.favorite === true) job.favorite = true; /* from Import CSV */
   return job;
 }
 
@@ -122,24 +139,145 @@ function jtKeyOf(job) {
   return job.link ? jobKey_(job.link) : '';
 }
 
-/** Add jobs. `createdAt` is spaced by a millisecond so a batch keeps its order. */
-async function jtAddJobs(list) {
+/**
+ * New jobs for a sheet, from their fields: the jobs, and their entries to store. `createdAt` is
+ * spaced by a millisecond so a batch keeps its order.
+ */
+function jtNewJobs(list, sheet) {
   var now = Date.now();
   var entries = {};
-  var added = list.map(function (fields, i) {
+  var jobs = list.map(function (fields, i) {
     var job = jtShape(fields);
     job.id = crypto.randomUUID();
     job.createdAt = job.updatedAt = new Date(now - i).toISOString();
     job.key = jtKeyOf(job);
+    job.sheet = sheet;
     entries[JT_PREFIX + job.id] = job;
     return job;
   });
-  await chrome.storage.local.set(entries);
-  return added;
+  return { jobs: jobs, entries: entries };
 }
 
-async function jtAddJob(fields) {
-  return (await jtAddJobs([fields]))[0];
+/** Add jobs to a sheet (by default the one open on the Jobsave page). */
+async function jtAddJobs(list, sheet) {
+  if (!sheet) sheet = (await jtSheets()).active;
+  var made = jtNewJobs(list, sheet);
+  await chrome.storage.local.set(made.entries);
+  return made.jobs;
+}
+
+async function jtAddJob(fields, sheet) {
+  return (await jtAddJobs([fields], sheet))[0];
+}
+
+/*
+ * Sheets: up to JT_MAX_SHEETS separate lists of jobs, chosen at the bottom left of the Jobsave page.
+ * JT_SHEETS_KEY (chrome.storage.local) holds { list: [{ id, name }], active: id, updatedAt }. The
+ * active sheet is the one open on the page, and jobs saved from job sites go into it. A job's
+ * `sheet` is its sheet's id; one without (saved before sheets), or whose sheet is gone, is in the
+ * first sheet, so older jobs need no migration. `updatedAt` is when the list last changed (added,
+ * renamed, deleted; not another sheet opened): signed in, the newer list wins (cloud.js), so the
+ * account's other computers show the same sheets, while each keeps its own open one.
+ */
+var JT_SHEETS_KEY = 'sheets';
+var JT_MAX_SHEETS = 3;
+
+/** The stored sheets, checked: never none, never more than the most, and an active one that exists. */
+function jtSheetsFrom(value) {
+  var list = value && Array.isArray(value.list) ? value.list.filter(function (s) {
+    return s && typeof s.id === 'string' && s.id && typeof s.name === 'string';
+  }).slice(0, JT_MAX_SHEETS).map(function (s) { return { id: s.id, name: s.name }; }) : [];
+  if (!list.length) list = [{ id: 'main', name: 'Sheet 1' }];
+  var want = value && value.active;
+  return {
+    list: list,
+    active: list.some(function (s) { return s.id === want; }) ? want : list[0].id,
+    updatedAt: value && typeof value.updatedAt === 'string' ? value.updatedAt : '',
+  };
+}
+
+/** A list of sheets as text (ids and names, in order), to tell whether two lists are the same. */
+function jtSheetsText(list) {
+  return JSON.stringify(list.map(function (s) { return [s.id, s.name]; }));
+}
+
+async function jtSheets() {
+  return jtSheetsFrom((await chrome.storage.local.get(JT_SHEETS_KEY))[JT_SHEETS_KEY]);
+}
+
+/**
+ * Keep the sheets. A change to the list gets the time; only opening another sheet keeps the time
+ * it had. `updatedAt`: the time of a list that came from the account.
+ */
+async function jtSaveSheets(sheets, updatedAt) {
+  var next = jtSheetsFrom(sheets);
+  if (updatedAt) next.updatedAt = updatedAt;
+  else {
+    var before = await jtSheets();
+    next.updatedAt = jtSheetsText(before.list) === jtSheetsText(next.list) ? before.updatedAt : new Date().toISOString();
+  }
+  var entry = {};
+  entry[JT_SHEETS_KEY] = next;
+  await chrome.storage.local.set(entry);
+}
+
+/** The id of the sheet a job is in. */
+function jtSheetOf(job, sheets) {
+  var id = job && job.sheet;
+  return sheets.list.some(function (s) { return s.id === id; }) ? id : sheets.list[0].id;
+}
+
+/**
+ * Delete a sheet (never the last one) and its jobs, those in its trash too, for good; the Jobsave
+ * page asks first. If it was open, `to` opens instead. Returns { sheet, jobs } (the jobs deleted),
+ * or null when there was nothing to delete.
+ */
+async function jtDeleteSheet(id, to) {
+  var sheets = await jtSheets();
+  var sheet = sheets.list.find(function (s) { return s.id === id; });
+  var rest = sheets.list.filter(function (s) { return s.id !== id; });
+  if (!sheet || !rest.length) return null;
+  if (!rest.some(function (s) { return s.id === to; })) to = rest[0].id;
+  var jobs = (await jtListJobs()).filter(function (j) { return jtSheetOf(j, sheets) === id; });
+  /* in this order, so the page never shows them in another sheet: another sheet opens, the jobs
+     go, then the sheet */
+  if (sheets.active === id) await jtSaveSheets({ list: sheets.list, active: to });
+  if (jobs.length) await chrome.storage.local.remove(jobs.map(function (j) { return JT_PREFIX + j.id; }));
+  var now = await jtSheets();
+  await jtSaveSheets({ list: now.list.filter(function (s) { return s.id !== id; }), active: now.active === id ? to : now.active });
+  return { sheet: sheet, jobs: jobs };
+}
+
+/**
+ * Duplicate a sheet: a new sheet called `name` right after it, with a copy of each of its jobs (not
+ * those in its trash), and opened. One write, so the Jobsave page never shows the new sheet empty,
+ * or its jobs in another sheet. Returns { sheet, jobs } (the new sheet and the copies), or null
+ * when there's no room for another sheet.
+ */
+async function jtCopySheet(id, name) {
+  var sheets = await jtSheets();
+  var at = sheets.list.findIndex(function (s) { return s.id === id; });
+  if (at < 0 || sheets.list.length >= JT_MAX_SHEETS) return null;
+  var sheet = { id: crypto.randomUUID(), name: name };
+  var list = sheets.list.slice();
+  list.splice(at + 1, 0, sheet);
+  var jobs = (await jtListJobs()).filter(function (j) { return !j.trashedAt && jtSheetOf(j, sheets) === id; });
+  var made = jtNewJobs(jobs, sheet.id);
+  made.entries[JT_SHEETS_KEY] = jtSheetsFrom({ list: list, active: sheet.id, updatedAt: new Date().toISOString() });
+  await chrome.storage.local.set(made.entries);
+  return { sheet: sheet, jobs: made.jobs };
+}
+
+/** Move jobs to another sheet; returns them, moved. */
+async function jtMoveJobs(ids, sheet) {
+  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
+  var now = new Date().toISOString();
+  Object.keys(found).forEach(function (k) {
+    found[k].sheet = sheet;
+    found[k].updatedAt = now; /* so an account copy takes the change */
+  });
+  if (Object.keys(found).length) await chrome.storage.local.set(found);
+  return Object.keys(found).map(function (k) { return found[k]; });
 }
 
 async function jtUpdateJob(id, patch) {
@@ -154,7 +292,36 @@ async function jtUpdateJob(id, patch) {
   return job;
 }
 
-/** Delete jobs; returns them so they can be put back (Undo). */
+/** Mark jobs as favorites, or not: a favorite has `favorite: true`, other jobs have no such field. */
+async function jtSetFavorite(ids, on) {
+  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
+  var now = new Date().toISOString();
+  Object.keys(found).forEach(function (k) {
+    if (on) found[k].favorite = true;
+    else delete found[k].favorite;
+    found[k].updatedAt = now;
+  });
+  if (Object.keys(found).length) await chrome.storage.local.set(found);
+}
+
+/**
+ * Move jobs to the trash, or back out of it (restore). A job in the trash has `trashedAt`, when it
+ * went there; other jobs have no such field, so jobs saved before the trash need no migration.
+ * The Jobsave page lists them under the filter's Trash; they're kept until deleted forever.
+ */
+async function jtSetTrashed(ids, on) {
+  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
+  var now = new Date().toISOString();
+  Object.keys(found).forEach(function (k) {
+    if (on) found[k].trashedAt = now;
+    else delete found[k].trashedAt;
+    found[k].updatedAt = now; /* so an account copy takes the change */
+  });
+  if (Object.keys(found).length) await chrome.storage.local.set(found);
+  return Object.keys(found).map(function (k) { return found[k]; });
+}
+
+/** Delete jobs for good (Delete forever, or undoing an add); returns them so they can be put back (Undo). */
 async function jtDeleteJobs(ids) {
   var keys = ids.map(function (id) { return JT_PREFIX + id; });
   var found = await chrome.storage.local.get(keys);
@@ -168,10 +335,25 @@ async function jtRestoreJobs(jobs) {
   await chrome.storage.local.set(entries);
 }
 
-/** The saved job with the same posting (matched by job ID, so different links to one job match). */
-function jtFindDuplicate(jobs, link) {
-  var key = link ? jobKey_(link) : '';
-  if (!key) return null;
-  for (var i = 0; i < jobs.length; i++) if (jobs[i].key === key) return jobs[i];
+/**
+ * The saved job with the same posting: matched by job ID, so different links to one job match.
+ * Jobs in the trash don't count: applying again saves the job anew.
+ */
+function jtFindDuplicate(jobs, job) {
+  jobs = jobs.filter(function (j) { return !j.trashedAt; });
+  var key = jtKeyOf(job);
+  var i;
+  if (key) for (i = 0; i < jobs.length; i++) if (jobs[i].key === key) return jobs[i];
+  /* without a job ID on one side (a link to Indeed's home page, or no link at all), the same title
+     at the same company is the same job */
+  var role = jtRoleOf(job);
+  if (role) for (i = 0; i < jobs.length; i++) if ((!key || !jobs[i].key) && jtRoleOf(jobs[i]) === role) return jobs[i];
   return null;
+}
+
+/** Title and company, as letters and digits: "" unless it has both. */
+function jtRoleOf(job) {
+  var title = normKey_(job.title);
+  var company = normKey_(job.company);
+  return title && company ? title + '|' + company : '';
 }

@@ -1,5 +1,5 @@
 /**
- * Job Tracker extension: made-up jobs for trying out the table.
+ * Jobsave extension: made-up jobs for trying out the table.
  *
  * Used by the "Add 50 dummy jobs" button, which the page shows only when it is
  * opened as app.html?dev. They are saved like any other job, so each carries the

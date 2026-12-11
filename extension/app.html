@@ -4,20 +4,44 @@
         <meta charset="utf-8" />
         <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Job Tracker</title>
+        <title>Jobsave</title>
         <link rel="icon" href="icons/icon32.png" />
         <link rel="stylesheet" href="base.css" />
         <link rel="stylesheet" href="app.css" />
+        <!-- sets the chosen color theme before the page is drawn -->
+        <script src="theme.js"></script>
     </head>
     <body>
         <!-- stays at the top while the page scrolls; app.js measures it, so the headings stick below it -->
         <div class="app-head" id="appHead">
             <header class="topbar">
-                <div class="brand">
-                    <span class="logo" aria-hidden="true"></span
-                    ><span>Job Tracker</span>
+                <div class="brand wordmark" role="img" aria-label="Jobsave">
+                    <span class="wordmark-mark"></span
+                    ><span class="wordmark-j">J</span>obsave
                 </div>
                 <div class="topbar-actions">
+                    <!-- Jobsave's website (the landing page) and a tip page: each shown once links.js has
+                         its address, and only their icons in a narrow window (app.css) -->
+                    <a
+                        class="btn btn-ghost"
+                        id="homeLink"
+                        target="_blank"
+                        rel="noopener"
+                        title="Open Jobsave&rsquo;s website in a new tab"
+                        hidden
+                        ><i data-icon="globe"></i
+                        ><span class="btn-label">Website</span></a
+                    >
+                    <a
+                        class="btn btn-ghost"
+                        id="tipLink"
+                        target="_blank"
+                        rel="noopener"
+                        title="Open the tip page in a new tab"
+                        hidden
+                        ><i data-icon="heart"></i
+                        ><span class="btn-label">Leave a tip</span></a
+                    >
                     <button
                         type="button"
                         class="btn btn-ghost"
@@ -44,15 +68,32 @@
                 <i data-icon="alert"></i>
                 <span class="alert-text"
                     ><b>An update is waiting.</b> Job sites still use the old
-                    version (the old card, old Apply detection) until Job
-                    Tracker reloads. Your saved jobs stay.</span
+                    version (the old card, old Apply detection) until Jobsave
+                    reloads. Your saved jobs stay.</span
                 >
                 <button
                     type="button"
                     class="btn btn-primary"
                     id="reloadExtension"
                 >
-                    Reload Job Tracker
+                    Reload Jobsave
+                </button>
+            </div>
+            <!-- after Apply led to a site Jobsave can't draw on (background.js, sayInstead) -->
+            <div class="alert ok update-bar" id="siteBar" role="status" hidden>
+                <i data-icon="globe"></i>
+                <span class="alert-text"
+                    ><b>Show the card on company sites too?</b> After you apply,
+                    a job site often sends you to the company&rsquo;s own site,
+                    where Jobsave needs your permission to show its card. Chrome
+                    will ask you to allow access to all sites; Jobsave uses it
+                    only for the card.</span
+                >
+                <button type="button" class="btn btn-ghost" id="siteNotNow">
+                    Not now
+                </button>
+                <button type="button" class="btn btn-primary" id="siteAllow">
+                    Allow
                 </button>
             </div>
             <div class="toolbar">
@@ -85,6 +126,27 @@
                     ></div>
                 </div>
                 <span class="count-note" id="countNote"></span>
+                <!-- more than 50 jobs: a page at a time (renderCount) -->
+                <div class="pager" id="pager" hidden>
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        id="pagePrev"
+                        aria-label="Previous page"
+                        title="Previous page"
+                    >
+                        <i data-icon="chevronLeft"></i>
+                    </button>
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        id="pageNext"
+                        aria-label="Next page"
+                        title="Next page"
+                    >
+                        <i data-icon="chevronRight"></i>
+                    </button>
+                </div>
                 <div class="toolbar-actions">
                     <!-- only on app.html?dev -->
                     <button
@@ -177,17 +239,7 @@
                                 ><span>Download Excel (.xlsx)</span>
                             </button>
                             <button type="button" data-export="copy">
-                                <i data-icon="copy"></i
-                                ><span>Copy rows for Google Sheets</span>
-                            </button>
-                            <button
-                                type="button"
-                                data-export="sheet"
-                                id="sendSheetItem"
-                                hidden
-                            >
-                                <i data-icon="sheet"></i
-                                ><span>Send to my Google Sheet</span>
+                                <i data-icon="copy"></i><span>Copy rows</span>
                             </button>
                             <p class="menu-note" id="exportNote"></p>
                         </div>
@@ -229,12 +281,30 @@
                 </div>
                 <div class="empty" id="empty" hidden></div>
                 <footer class="table-foot" id="tableFoot">
-                    <span class="hint"
+                    <!-- the sheets, on the left: Add a sheet, then a tab for each (renderSheets) -->
+                    <div class="sheets" role="group" aria-label="Sheets">
+                        <button
+                            type="button"
+                            class="icon-btn sheet-add"
+                            id="sheetAdd"
+                            aria-label="Add a sheet"
+                            title="Add a sheet"
+                        >
+                            <i data-icon="plus"></i>
+                        </button>
+                        <div class="sheet-tabs" id="sheetTabs"></div>
+                    </div>
+                    <span class="hint edit-hint"
                         >Click a cell to edit <span class="dot">&middot;</span>
                         <kbd>Enter</kbd> save <span class="dot">&middot;</span>
                         <kbd>Esc</kbd> cancel <span class="dot">&middot;</span>
                         <kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd
                         ><kbd>&rarr;</kbd> move</span
+                    >
+                    <!-- in place of the editing keys while the trash shows -->
+                    <span class="hint trash-hint"
+                        >Jobs in the trash can&rsquo;t be edited. Restore them
+                        to make changes.</span
                     >
                 </footer>
             </section>
@@ -242,6 +312,8 @@
 
         <div class="selection" id="selectionBar" hidden>
             <span class="sel-count" id="selCount"></span>
+            <!-- the whole page is ticked and more pages match -->
+            <button type="button" class="sel-all" id="selAll" hidden></button>
             <span class="sel-sep"></span>
             <button
                 type="button"
@@ -252,17 +324,22 @@
                 <i data-icon="copy"></i>Copy
                 <kbd aria-hidden="true">Ctrl+C</kbd>
             </button>
-            <button type="button" id="selSheet" hidden>
-                <i data-icon="sheet"></i>Send to Sheet
+            <button type="button" id="selFavorite">
+                <i data-icon="star"></i
+                ><span id="selFavoriteLabel">Favorite</span>
+            </button>
+            <!-- in the trash, in place of Favorite -->
+            <button type="button" id="selRestore" hidden>
+                <i data-icon="reset"></i>Restore
             </button>
             <button
                 type="button"
                 id="selDelete"
                 class="danger"
                 aria-keyshortcuts="Delete"
-                title="Delete selected rows (Del)"
+                title="Move the selected jobs to the trash (Del)"
             >
-                <i data-icon="trash"></i>Delete
+                <i data-icon="trash"></i><span id="selDeleteLabel">Delete</span>
                 <kbd aria-hidden="true">Del</kbd>
             </button>
             <button
@@ -311,7 +388,8 @@
                                 as <b>Apply with Indeed</b> or
                                 <b>Quick apply</b>. The job is saved, and a card
                                 in the bottom-right corner confirms it, with
-                                <b>Undo</b>.
+                                <b>Undo</b>. Settings can make the card smaller
+                                or hide it.
                             </p>
                             <p class="alert warn" id="helpApplyOff" hidden>
                                 <span class="alert-text"
@@ -336,10 +414,10 @@
                             <p>
                                 Open the job posting, right-click anywhere on
                                 the page, then choose
-                                <b>Job Tracker &rarr; Add this job</b>. You can
-                                also use the Job Tracker button in the browser
-                                toolbar, or press <kbd>Alt</kbd>
-                                <kbd>Shift</kbd> <kbd>J</kbd>.
+                                <b>Jobsave &rarr; Add this job</b>. You can also
+                                use the Jobsave button in the browser toolbar,
+                                or press <kbd>Alt</kbd> <kbd>Shift</kbd>
+                                <kbd>J</kbd>.
                             </p>
                         </div>
                     </li>
@@ -420,12 +498,43 @@
             </div>
         </dialog>
 
+        <!-- a sheet's Delete…: its jobs go with it, for good -->
         <dialog
-            id="settingsDialog"
-            class="wide"
-            aria-labelledby="settingsTitle"
+            id="sheetDeleteDialog"
+            class="confirm"
+            role="alertdialog"
+            aria-labelledby="sheetDeleteTitle"
+            aria-describedby="sheetDeleteText"
         >
             <div class="dialog-head">
+                <h2 id="sheetDeleteTitle">Delete this sheet?</h2>
+                <p id="sheetDeleteText"></p>
+            </div>
+            <div class="dialog-foot">
+                <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-close
+                    autofocus
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-delete"
+                    id="sheetDeleteConfirm"
+                >
+                    Delete sheet
+                </button>
+            </div>
+        </dialog>
+
+        <dialog
+            id="settingsDialog"
+            class="settings-dialog"
+            aria-labelledby="settingsTitle"
+        >
+            <div class="dialog-head settings-head">
                 <h2 id="settingsTitle">Settings</h2>
                 <button
                     type="button"
@@ -436,128 +545,189 @@
                     <i data-icon="x"></i>
                 </button>
             </div>
-            <div class="dialog-body settings">
-                <section>
-                    <h3>Adding jobs</h3>
-                    <div class="setting">
-                        <div class="setting-text">
-                            <label for="setAuto"
-                                >Add jobs when I click Apply</label
-                            >
-                            <p>
-                                On JobStreet, Indeed, LinkedIn and company
-                                career sites.
-                            </p>
-                        </div>
-                        <input type="checkbox" class="switch" id="setAuto" />
-                    </div>
-                    <div class="setting">
-                        <div class="setting-text">
-                            <label id="setStatusLabel" for="setStatus"
-                                >Status for new jobs</label
-                            >
-                            <p>You can change it for each job in the table.</p>
-                        </div>
-                        <button
-                            type="button"
-                            class="input select-btn"
-                            id="setStatus"
-                            aria-haspopup="menu"
-                            aria-expanded="false"
-                            aria-labelledby="setStatusLabel setStatusValue"
-                        >
-                            <span id="setStatusValue"></span
-                            ><i data-icon="chevronDown" class="caret"></i>
-                        </button>
-                    </div>
-                </section>
-                <section>
-                    <h3>Google Sheets <span class="tag">Optional</span></h3>
-                    <div id="sheetOff">
-                        <p class="desc">
-                            Also keep your jobs in a Google Sheet. Set up the
-                            Job Tracker web app for your sheet (see the README,
-                            &ldquo;Google Sheets&rdquo;), then paste its address
-                            here.
-                        </p>
-                        <form
-                            id="sheetForm"
-                            class="inline-form"
-                            autocomplete="off"
-                        >
-                            <input
-                                id="sheetUrl"
-                                class="input"
-                                type="text"
-                                spellcheck="false"
-                                placeholder="https://script.google.com/macros/s/&hellip;/exec"
-                                aria-label="Google Sheet web app address"
-                            />
-                            <button
-                                type="submit"
-                                class="btn btn-secondary"
-                                data-busy
-                            >
-                                Connect
-                            </button>
-                        </form>
-                    </div>
-                    <div id="sheetOn" hidden>
-                        <div class="connected">
-                            <i data-icon="checkCircle"></i
-                            ><span id="sheetStatus"></span>
-                        </div>
+            <!-- a sidebar of sections; only the pane beside it scrolls, under the header -->
+            <div class="settings-layout">
+                <nav class="settings-nav" aria-label="Settings sections">
+                    <button type="button" data-pane="account">
+                        <i data-icon="user"></i>Account
+                    </button>
+                    <button type="button" data-pane="appearance">
+                        <i data-icon="palette"></i>Appearance
+                    </button>
+                    <button type="button" data-pane="adding">
+                        <i data-icon="pointer"></i>Adding jobs
+                    </button>
+                    <button type="button" data-pane="card">
+                        <i data-icon="cardCorner"></i>Confirmation card
+                    </button>
+                    <button type="button" data-pane="data">
+                        <i data-icon="database"></i>Your data
+                    </button>
+                    <button type="button" data-pane="about">
+                        <i data-icon="info"></i>About
+                    </button>
+                </nav>
+                <div class="settings-pane settings" id="settingsPane">
+                    <section
+                        data-pane="account"
+                        aria-labelledby="paneAccount"
+                        hidden
+                    >
+                        <h3 id="paneAccount">Account</h3>
+                        <div
+                            class="account"
+                            id="accountBox"
+                            aria-live="polite"
+                        ></div>
+                    </section>
+                    <section
+                        data-pane="appearance"
+                        aria-labelledby="paneAppearance"
+                    >
+                        <h3 id="paneAppearance">Theme</h3>
+                        <div class="themes" id="themeList"></div>
+                    </section>
+                    <section
+                        data-pane="adding"
+                        aria-labelledby="paneAdding"
+                        hidden
+                    >
+                        <h3 id="paneAdding">Adding jobs</h3>
                         <div class="setting">
                             <div class="setting-text">
-                                <label for="setSheetSync"
-                                    >Add each new job to the sheet</label
+                                <label for="setAuto"
+                                    >Add jobs when I click Apply</label
                                 >
-                                <p>Jobs already in the sheet are skipped.</p>
+                                <p>
+                                    On JobStreet, Indeed, LinkedIn and company
+                                    career sites.
+                                </p>
                             </div>
                             <input
                                 type="checkbox"
                                 class="switch"
-                                id="setSheetSync"
+                                id="setAuto"
                             />
                         </div>
-                        <div class="inline-actions">
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="setStatusLabel" for="setStatus"
+                                    >Status for new jobs</label
+                                >
+                                <p>
+                                    You can change it for each job in the table.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="input select-btn"
+                                id="setStatus"
+                                aria-haspopup="menu"
+                                aria-expanded="false"
+                                aria-labelledby="setStatusLabel setStatusValue"
+                            >
+                                <span id="setStatusValue"></span
+                                ><i data-icon="chevronDown" class="caret"></i>
+                            </button>
+                        </div>
+                    </section>
+                    <section
+                        data-pane="card"
+                        aria-labelledby="paneCard"
+                        hidden
+                    >
+                        <h3 id="paneCard">Confirmation card</h3>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="cardStyleLabel">Card style</label>
+                                <p>
+                                    What appears on the job site once Jobsave
+                                    has saved the job.
+                                </p>
+                            </div>
+                            <div
+                                class="segmented"
+                                id="cardStyle"
+                                role="group"
+                                aria-labelledby="cardStyleLabel"
+                            ></div>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="cardLookLabel"
+                                    >Card appearance</label
+                                >
+                                <p>
+                                    Light or dark. System follows your computer.
+                                </p>
+                            </div>
+                            <div
+                                class="segmented"
+                                id="cardLook"
+                                role="group"
+                                aria-labelledby="cardLookLabel"
+                            ></div>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label for="setAllSites"
+                                    >Show the card on every site</label
+                                >
+                                <p>
+                                    Also on the company sites Apply takes you
+                                    to. Chrome asks you to allow access to all
+                                    sites; Jobsave uses it only for the card.
+                                </p>
+                            </div>
+                            <input
+                                type="checkbox"
+                                class="switch"
+                                id="setAllSites"
+                            />
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="cardTestLabel">Preview</label>
+                                <p id="cardTestNote">
+                                    Shows a sample card in the corner of this
+                                    window, as a job site would.
+                                </p>
+                            </div>
                             <button
                                 type="button"
                                 class="btn btn-secondary"
-                                id="sheetSendAll"
-                                data-busy
+                                id="cardTest"
+                                aria-describedby="cardTestNote"
                             >
-                                <i data-icon="sheet"></i>Send all jobs now
-                            </button>
-                            <button
-                                type="button"
-                                class="btn btn-ghost"
-                                id="sheetDisconnect"
-                            >
-                                Disconnect
+                                Test
                             </button>
                         </div>
-                    </div>
-                    <div id="sheetMsg" class="alert" hidden></div>
-                </section>
-                <section>
-                    <h3>Your data</h3>
-                    <div class="note">
-                        <i data-icon="info"></i>
-                        <p id="dataNote"></p>
-                    </div>
-                </section>
-            </div>
-            <div class="dialog-foot">
-                <button type="button" class="btn btn-primary" data-close>
-                    Done
-                </button>
+                    </section>
+                    <section data-pane="data" aria-labelledby="paneData" hidden>
+                        <h3 id="paneData">Your data</h3>
+                        <div class="note">
+                            <i data-icon="info"></i>
+                            <p id="dataNote"></p>
+                        </div>
+                    </section>
+                    <section
+                        data-pane="about"
+                        aria-labelledby="paneAbout"
+                        hidden
+                    >
+                        <h3 id="paneAbout">About</h3>
+                        <div class="about" id="aboutBox"></div>
+                    </section>
+                </div>
             </div>
         </dialog>
 
         <script src="icons.js"></script>
         <script src="job.js"></script>
         <script src="store.js"></script>
+        <script src="cloud-config.js"></script>
+        <script src="toast.js"></script>
+        <script src="links.js"></script>
         <script src="export.js"></script>
         <script src="dev.js"></script>
         <script src="app.js"></script>

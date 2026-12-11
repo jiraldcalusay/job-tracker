@@ -1,5 +1,5 @@
 /**
- * Job Tracker page: your job list as an editable table, with columns you can move and resize.
+ * Jobsave page: your job list as an editable table, with columns you can move and resize.
  * Uses icons.js, job.js (clean-up rules), store.js (the list) and export.js (CSV / Excel / copy).
  */
 (function () {
@@ -23,6 +23,12 @@
     ];
     /* columns that saved layouts from before them don't have (see readLayout) */
     const ADDED_LATER = ["workSetup"];
+    /* the status filter's choice that shows the favorite jobs, whatever their status */
+    const FAVORITES = Object.freeze({ favorites: true });
+    /* and its last choice: the jobs in the trash (trashedAt), which no other choice shows */
+    const TRASH = Object.freeze({ trash: true });
+    /* the table shows the jobs a page at a time */
+    const PAGE_SIZE = 50;
     /* the table's layout: column order, widths, hidden columns and row height */
     const defaultLayout = () => ({
         order: DEFAULT_ORDER.slice(),
@@ -32,12 +38,24 @@
         endKey: "",
     });
     const state = {
-        jobs: [],
+        all: [] /* every saved job, newest first */,
+        jobs: [] /* the open sheet's (pickSheet) */,
+        sheets: jtSheetsFrom(
+            null,
+        ) /* { list: [{ id, name }], active, updatedAt }: see store.js */,
+        renaming: null /* a sheet's name being typed: { id, input } */,
+        sheetMenu: null /* a sheet's Rename and Delete menu: { menu, id } */,
+        sheetToDelete: null /* the sheet "Delete sheet?" asks about */,
+        copied: null /* jobs copied here, to paste into a sheet: { text, jobs } (rememberCopy) */,
         settings: Object.assign({}, JT_SETTINGS),
         query: "",
         status: null,
         sort: { key: "", dir: 0 },
+        page: 0 /* which page of PAGE_SIZE jobs shows, from 0 */,
         selected: new Set(),
+        ticking:
+            null /* checkboxes being ticked by dragging across rows (startTickDrag) */,
+        swallowTick: false /* the click after such a press, which would toggle the box again */,
         editing: null,
         renderQueued: false,
         renderTimer: null,
@@ -50,6 +68,9 @@
         headStale: true,
         dragging: false,
         dragged: false,
+        allSites: false /* access to all sites granted, for the card (see readSiteAccess) */,
+        siteAsk: null /* the first ask for it (JT_SITE_ASK_KEY) */,
+        siteAskOpen: false /* offered from the notification: show the bar even if answered before */,
     };
     const WIDTHS = {
         company: 230,
@@ -179,11 +200,30 @@
         return out;
     }
 
+    /* the open sheet's jobs out of the trash, and whether the trash is what the table shows */
+    const liveJobs = () => state.jobs.filter((j) => !j.trashedAt);
+    const inTrashView = () => state.status === TRASH;
+    /** "12 jobs", or "12 jobs and 3 in the trash": what Settings says is saved, in every sheet. */
+    const savedCount = () => {
+        const live = state.all.filter((j) => !j.trashedAt).length;
+        const trashed = state.all.length - live;
+        return (
+            plural(live, "job") +
+            (trashed ? " and " + trashed + " in the trash" : "")
+        );
+    };
+
+    /** The jobs the search and filter let through, on every page, in the table's order. */
     function visibleJobs() {
         const q = state.query.trim().toLowerCase();
+        const trash = inTrashView();
         let list = state.jobs.filter((j) => {
-            if (
+            if (!!j.trashedAt !== trash) return false;
+            if (state.status === FAVORITES) {
+                if (!j.favorite) return false;
+            } else if (
                 state.status !== null &&
+                !trash &&
                 String(j.status || "")
                     .trim()
                     .toLowerCase() !== state.status
@@ -211,8 +251,40 @@
                     }) * dir
                 );
             });
+        } else if (trash) {
+            /* the last ones deleted first */
+            list = list
+                .slice()
+                .sort((a, b) =>
+                    String(b.trashedAt).localeCompare(String(a.trashedAt)),
+                );
         }
-        return list;
+        if (trash) return list;
+        /* favorites are pinned at the top, in the same order among themselves */
+        return list
+            .filter((j) => j.favorite)
+            .concat(list.filter((j) => !j.favorite));
+    }
+
+    const pageCount = (n) => Math.max(1, Math.ceil(n / PAGE_SIZE));
+
+    /** The page of `list` the table shows (state.page, kept within the pages there are). */
+    function pageOf(list) {
+        state.page = Math.min(
+            Math.max(0, state.page),
+            pageCount(list.length) - 1,
+        );
+        return list.slice(state.page * PAGE_SIZE, (state.page + 1) * PAGE_SIZE);
+    }
+
+    function goToPage(page) {
+        state.page = page;
+        renderRows();
+        renderSelection();
+        window.scrollTo(
+            window.scrollX,
+            0,
+        ); /* the new page from its first row */
     }
 
     /* --------------------------------------------------------------- layout */
@@ -365,8 +437,9 @@
         renderSelection();
     }
 
-    /* a redraw would replace the row being edited, dragged across or right-clicked */
-    const busyRows = () => state.editing || state.dragging || state.rowMenu;
+    /* a redraw would replace the row being edited, dragged across, ticked by dragging or right-clicked */
+    const busyRows = () =>
+        state.editing || state.dragging || state.ticking || state.rowMenu;
 
     function queueRender() {
         if (busyRows()) {
@@ -390,18 +463,30 @@
 
     /** The status filter: a dropdown of the statuses in use, each with how many jobs have it. */
     function renderStatusFilter() {
+        const live = liveJobs();
         const counts = new Map();
-        state.jobs.forEach((j) => {
+        live.forEach((j) => {
             const k = String(j.status || "")
                 .trim()
                 .toLowerCase();
             counts.set(k, (counts.get(k) || 0) + 1);
         });
-        if (state.status !== null && !counts.get(state.status))
+        if (
+            state.status !== null &&
+            state.status !== FAVORITES &&
+            state.status !== TRASH &&
+            !counts.get(state.status)
+        )
             state.status = null;
-        /* value: null shows every job, '' those without a status */
+        /* value: null shows every job, FAVORITES the favorites (even none), '' those without a
+           status, TRASH the deleted ones (even none); only Trash shows jobs in the trash */
         const choices = [
-            { value: null, label: "All statuses", n: state.jobs.length },
+            { value: null, label: "All jobs", n: live.length },
+            {
+                value: FAVORITES,
+                label: "Favorites",
+                n: live.filter((j) => j.favorite).length,
+            },
         ];
         statusOptions().forEach((s) => {
             const n = counts.get(s.toLowerCase());
@@ -409,17 +494,27 @@
         });
         if (counts.get(""))
             choices.push({ value: "", label: "No status", n: counts.get("") });
+        const trash = {
+            value: TRASH,
+            label: "Trash",
+            n: state.jobs.length - live.length,
+        };
+        choices.push(trash);
         const dot = ({ value, label }) =>
-            h("span", {
-                class:
-                    "status-dot " +
-                    (value === null
-                        ? "blank"
-                        : value
-                          ? "tone-" + jtToneOf(label)
-                          : "none"),
-                "aria-hidden": "true",
-            });
+            value === FAVORITES
+                ? icon("star", "fav")
+                : value === TRASH
+                  ? icon("trash", "trash-dot")
+                  : h("span", {
+                        class:
+                            "status-dot " +
+                            (value === null
+                                ? "blank"
+                                : value
+                                  ? "tone-" + jtToneOf(label)
+                                  : "none"),
+                        "aria-hidden": "true",
+                    });
 
         const menu = $("#statusFilterMenu");
         const focused = Array.from(menu.querySelectorAll("button")).indexOf(
@@ -440,12 +535,10 @@
                 icon("check", "check"),
             ),
         );
-        if (items.length > 1)
-            items.splice(
-                1,
-                0,
-                h("div", { class: "menu-sep", role: "separator" }),
-            );
+        /* All and Favorites, then the statuses, then Trash, each group set apart */
+        const sep = () => h("div", { class: "menu-sep", role: "separator" });
+        items.splice(items.length - 1, 0, sep());
+        if (choices.length > 3) items.splice(2, 0, sep());
         menu.replaceChildren(...items);
         if (focused >= 0) {
             /* the jobs changed while it was open */
@@ -463,13 +556,18 @@
         );
         $("#statusBtn").setAttribute(
             "aria-label",
-            "Filter by status: " + current.label,
+            (current.value === FAVORITES || current.value === TRASH
+                ? "Filter: "
+                : "Filter by status: ") + current.label,
         );
         $("#statusFilter").hidden = !state.jobs.length;
     }
 
     function chooseStatus(value) {
+        /* ticked jobs stay ticked between statuses, but not into or out of the trash */
+        if ((value === TRASH) !== inTrashView()) state.selected.clear();
         state.status = value;
+        state.page = 0;
         closeMenus();
         render();
         $("#statusBtn").focus();
@@ -626,23 +724,44 @@
         const list = visibleJobs();
         const cols = columns();
         const focus = rememberFocus();
-        $("#rows").replaceChildren(...list.map((job) => rowFor(job, cols)));
+        /* a job to point out (a new one, or ?focus=) is on its own page */
+        const wanted = state.pendingFocus
+            ? list.findIndex((j) => j.id === state.pendingFocus)
+            : -1;
+        if (wanted >= 0) state.page = Math.floor(wanted / PAGE_SIZE);
+        const page = pageOf(list);
+        $("#rows").replaceChildren(...page.map((job) => rowFor(job, cols)));
         restoreFocus(focus);
         const empty = $("#empty");
-        const has = state.jobs.length > 0;
+        const trash = inTrashView();
+        const live = liveJobs().length;
+        const trashed = state.jobs.length - live;
+        /* no jobs at all (or all of them deleted): how to add some, unless the trash is being looked at;
+           the footer stays, for its sheets, without the keys for editing */
+        const has = trash || live > 0;
+        const sheets = state.sheets.list.length > 1;
         $("#gridWrap").hidden = !has;
-        $("#tableFoot").hidden = !has;
         $("#countNote").hidden = !has;
+        $("#tableFoot").classList.toggle("bare", !has);
+        $("#tableFoot").classList.toggle("in-trash", trash);
         if (!has) {
             empty.hidden = false;
             empty.className = "empty";
             empty.replaceChildren(
                 h("div", { class: "empty-icon" }, icon("inbox")),
-                h("h2", {}, "No jobs yet"),
+                h(
+                    "h2",
+                    {},
+                    sheets
+                        ? "No jobs in " + openSheet().name + " yet"
+                        : "No jobs yet",
+                ),
                 h(
                     "p",
                     {},
-                    "Jobs you save show up here. Add your first one in any of these ways:",
+                    sheets
+                        ? "Jobs you save while this sheet is open go here. Add one in any of these ways:"
+                        : "Jobs you save show up here. Add your first one in any of these ways:",
                 ),
                 h(
                     "div",
@@ -664,7 +783,7 @@
                         h(
                             "span",
                             {},
-                            "Right-click a job page and choose Job Tracker > Add this job.",
+                            "Right-click a job page and choose Jobsave > Add this job.",
                         ),
                     ),
                 ),
@@ -697,12 +816,47 @@
                     { class: "fine" },
                     "Moving from Google Sheets? In your sheet choose File > Download > Comma-separated values (.csv), then Import CSV.",
                 ),
+                /* (replaceChildren shows a null as the text "null") */
+                ...(trashed
+                    ? [
+                          h(
+                              "p",
+                              { class: "fine" },
+                              plural(trashed, "deleted job") +
+                                  (trashed === 1 ? " is" : " are") +
+                                  " in the trash. ",
+                              h(
+                                  "button",
+                                  {
+                                      type: "button",
+                                      class: "link-btn",
+                                      onclick: () => chooseStatus(TRASH),
+                                  },
+                                  "Open the trash",
+                              ),
+                          ),
+                      ]
+                    : []),
             );
         } else if (!list.length) {
             empty.hidden = false;
             empty.className = "no-match";
+            const noFavorites =
+                state.status === FAVORITES &&
+                !liveJobs().some((j) => j.favorite);
+            const searched = !!state.query.trim();
             empty.replaceChildren(
-                h("span", {}, "No jobs match your search or filter. "),
+                h(
+                    "span",
+                    {},
+                    trash && !trashed
+                        ? "The trash is empty. Jobs you delete stay here until you delete them forever. "
+                        : trash
+                          ? "No jobs in the trash match your search. "
+                          : noFavorites
+                            ? "No favorites yet. Right-click a job, or tick jobs, and choose Favorite. "
+                            : "No jobs match your search or filter. ",
+                ),
                 h(
                     "button",
                     {
@@ -710,29 +864,26 @@
                         class: "link-btn",
                         onclick: () => {
                             state.query = "";
-                            state.status = null;
                             $("#search").value = "";
+                            /* in the trash, a search is cleared and the trash stays */
+                            if (!(trash && trashed && searched)) {
+                                if (trash) state.selected.clear();
+                                state.status = null;
+                            }
+                            state.page = 0;
                             render();
                         },
                     },
-                    "Show all jobs",
+                    trash && trashed && searched
+                        ? "Clear search"
+                        : "Show all jobs",
                 ),
             );
         } else {
             empty.hidden = true;
         }
-        $("#countNote").textContent =
-            list.length === state.jobs.length
-                ? plural(list.length, "job")
-                : "Showing " +
-                  list.length +
-                  " of " +
-                  plural(state.jobs.length, "job");
-        const shown = list.filter((j) => state.selected.has(j.id)).length;
-        if (state.selectAll) {
-            state.selectAll.checked = !!list.length && shown === list.length;
-            state.selectAll.indeterminate = shown > 0 && shown < list.length;
-        }
+        renderCount(list, trash ? trashed : live, trash);
+        renderSelectAll();
         if (state.pendingFocus) {
             const tr = rowEl(state.pendingFocus);
             if (tr) {
@@ -740,6 +891,51 @@
                 if (tr.scrollIntoView) tr.scrollIntoView({ block: "center" });
             }
         }
+    }
+
+    /**
+     * The count beside the filter: "12 jobs", "Showing 5 of 12 jobs", or with more than a page,
+     * "51–100 of 230 jobs" and buttons for the page before and after. The buttons are marked
+     * aria-disabled at either end rather than disabled, so a key press keeps its focus there.
+     */
+    function renderCount(list, total, trash) {
+        const where = trash ? " in the trash" : "";
+        const pages = pageCount(list.length);
+        const all = list.length === total;
+        let text;
+        if (pages > 1) {
+            const from = state.page * PAGE_SIZE + 1;
+            const to = Math.min(list.length, from + PAGE_SIZE - 1);
+            text =
+                from +
+                "–" +
+                to +
+                " of " +
+                (all
+                    ? plural(total, "job") + where
+                    : list.length + " matching");
+        } else
+            text = all
+                ? plural(total, "job") + where
+                : "Showing " +
+                  list.length +
+                  " of " +
+                  plural(total, "job") +
+                  where;
+        $("#countNote").textContent = text;
+        $("#pager").hidden = pages < 2 || $("#countNote").hidden;
+        $("#pagePrev").setAttribute("aria-disabled", String(state.page === 0));
+        $("#pageNext").setAttribute(
+            "aria-disabled",
+            String(state.page >= pages - 1),
+        );
+    }
+
+    /** The page before (-1) or after (1), if there is one. */
+    function turnPage(step) {
+        const to = state.page + step;
+        if (to < 0 || to >= pageCount(visibleJobs().length)) return;
+        goToPage(to);
     }
 
     function rowEl(id) {
@@ -789,6 +985,22 @@
             h("span", {}, status),
         );
 
+    /* a favorite has a star by its title, or by its company while titles are hidden */
+    const starFor = (job, f) =>
+        job.favorite &&
+        f.key === (state.layout.hidden.includes("title") ? "company" : "title")
+            ? h(
+                  "span",
+                  {
+                      class: "fav-star",
+                      role: "img",
+                      "aria-label": "Favorite",
+                      title: "Favorite",
+                  },
+                  icon("star", "fav"),
+              )
+            : null;
+
     function display(job, f) {
         const v = String(job[f.key] || "");
         if (f.type === "status")
@@ -826,15 +1038,22 @@
                     style: "--hue:" + jtHueOf(v),
                     title: v.length > 24 ? v : null,
                 },
+                starFor(job, f),
                 v || "Add company",
             );
         }
         if (!v && f.key === "title")
-            return h("span", { class: "v missing" }, "Add job title");
+            return h(
+                "span",
+                { class: "v missing" },
+                starFor(job, f),
+                "Add job title",
+            );
         const shown = f.type === "date" ? prettyDate(v) : v;
         return h(
             "span",
             { class: "v", title: v.length > 24 ? v : null },
+            starFor(job, f),
             shown,
         );
     }
@@ -868,6 +1087,7 @@
             s.dir = 0;
         }
         state.headStale = true;
+        state.page = 0;
         render();
     }
 
@@ -1151,7 +1371,8 @@
         const id = td.parentElement.dataset.id;
         const job = jobById(id);
         const f = fieldOf(td);
-        if (!job || !f) return;
+        if (!job || !f || job.trashedAt)
+            return; /* restored first, then edited */
         if (hasMenu(f)) {
             openChoiceMenu(td, job, f);
             return;
@@ -1429,7 +1650,7 @@
             try {
                 await jtUpdateJob(ed.id, { [ed.f.key]: value });
             } catch (err) {
-                toast(err.message, { kind: "error" });
+                toast(err.message, { error: true });
             }
         }
         flushRender();
@@ -1500,24 +1721,175 @@
 
     /* ------------------------------------------------------- select/delete */
 
-    function toggleSelect(id, on) {
+    /** Tick or untick a row on the page, and its checkbox. */
+    function setTicked(tr, on) {
+        const id = tr.dataset.id;
         if (on) state.selected.add(id);
         else state.selected.delete(id);
-        const tr = rowEl(id);
-        if (tr) tr.classList.toggle("selected", on);
-        renderSelection();
-        const list = visibleJobs();
-        const shown = list.filter((j) => state.selected.has(j.id)).length;
-        state.selectAll.checked = !!list.length && shown === list.length;
-        state.selectAll.indeterminate = shown > 0 && shown < list.length;
+        tr.classList.toggle("selected", on);
+        const box = tr.querySelector(".c-sel input");
+        if (box) box.checked = on;
     }
 
+    /** The heading's checkbox: ticked when every row on the page is, partly when some are. */
+    function renderSelectAll() {
+        if (!state.selectAll) return;
+        const rows = Array.from($("#rows").children);
+        const ticked = rows.filter((tr) =>
+            state.selected.has(tr.dataset.id),
+        ).length;
+        state.selectAll.checked = !!rows.length && ticked === rows.length;
+        state.selectAll.indeterminate = ticked > 0 && ticked < rows.length;
+    }
+
+    /* a row's checkbox changed from the keyboard (Space); presses go through startTickDrag */
+    function toggleSelect(id, on) {
+        const tr = rowEl(id);
+        if (tr) setTicked(tr, on);
+        else if (on) state.selected.add(id);
+        else state.selected.delete(id);
+        renderSelection();
+        renderSelectAll();
+    }
+
+    /** The heading's checkbox ticks the jobs on this page; the selection bar then offers the rest. */
     function selectAllShown(on) {
-        visibleJobs().forEach((j) =>
+        pageOf(visibleJobs()).forEach((j) =>
             on ? state.selected.add(j.id) : state.selected.delete(j.id),
         );
         renderRows();
         renderSelection();
+    }
+
+    /** "Select all 230": every job the search and filter let through, on every page. */
+    function selectWholeList() {
+        visibleJobs().forEach((j) => state.selected.add(j.id));
+        renderRows();
+        renderSelection();
+    }
+
+    /**
+     * Pressing a row's checkbox ticks the row (or unticks it); dragging up or down from there does
+     * the same to every row between, and moving back gives the rows left behind their old state.
+     * Near the headings or the footer the page scrolls, so a drag can go on past the window's edge.
+     * Esc puts everything back. The click that ends a press is swallowed (see wire), so the box
+     * isn't toggled twice; Space still toggles a focused box the usual way.
+     */
+    function startTickDrag(e) {
+        if (e.button !== 0 || state.ticking) return;
+        const cell = e.target.closest ? e.target.closest("td.c-sel") : null;
+        const anchor = cell && cell.parentElement;
+        if (!anchor || !anchor.dataset.id) return;
+        e.preventDefault(); /* no text selection and no focus ring while dragging */
+        if (state.editing) commitEdit();
+        const rows = Array.from($("#rows").children);
+        const drag = {
+            rows,
+            from: rows.indexOf(anchor),
+            to: rows.indexOf(anchor),
+            on: !state.selected.has(anchor.dataset.id),
+            before: new Set(state.selected),
+            y: e.clientY,
+            frame: 0,
+        };
+        state.ticking = drag;
+        state.swallowTick = true;
+        applyTicks(drag);
+        if (window.requestAnimationFrame) {
+            const tick = () => {
+                tickScroll(drag);
+                drag.frame = requestAnimationFrame(tick);
+            };
+            drag.frame = requestAnimationFrame(tick);
+        }
+        trackPointer(
+            (ev) => {
+                drag.y = ev.clientY;
+                const over =
+                    ev.target && ev.target.closest
+                        ? ev.target.closest("#rows > tr[data-id]")
+                        : null;
+                tickTo(drag, over || rowNear(drag));
+            },
+            (keep) => {
+                if (drag.frame) cancelAnimationFrame(drag.frame);
+                if (!keep) {
+                    /* Esc, or the window lost focus: as it was before the press */
+                    state.selected = new Set(drag.before);
+                    drag.rows.forEach((tr) =>
+                        setTicked(tr, drag.before.has(tr.dataset.id)),
+                    );
+                    renderSelection();
+                    renderSelectAll();
+                }
+                state.ticking = null;
+                renderSelection(); /* now it may offer "Select all" */
+                setTimeout(() => {
+                    state.swallowTick = false;
+                }, 0);
+                flushRender();
+            },
+        );
+    }
+
+    function tickTo(drag, tr) {
+        const i = tr ? drag.rows.indexOf(tr) : -1;
+        if (i < 0 || i === drag.to) return;
+        drag.to = i;
+        applyTicks(drag);
+    }
+
+    /** Rows from the pressed one to the one the pointer is at take its new state; the others their old one. */
+    function applyTicks(drag) {
+        const lo = Math.min(drag.from, drag.to);
+        const hi = Math.max(drag.from, drag.to);
+        drag.rows.forEach((tr, i) => {
+            if (tr.isConnected)
+                setTicked(
+                    tr,
+                    i >= lo && i <= hi
+                        ? drag.on
+                        : drag.before.has(tr.dataset.id),
+                );
+        });
+        renderSelection();
+        renderSelectAll();
+    }
+
+    /** The part of the window rows show in: under the headings, above the footer. */
+    function rowSpace() {
+        const top = $("#headRow").getBoundingClientRect().bottom;
+        const bottom = $("#tableFoot").getBoundingClientRect().top;
+        return bottom > top ? { top, bottom } : null; /* null: no layout */
+    }
+
+    /** Over the headings, the footer or past the last row: the row level with the pointer, within that space. */
+    function rowNear(drag) {
+        const space = rowSpace();
+        if (!space || !drag.rows.length) return null;
+        const y = Math.min(Math.max(drag.y, space.top + 1), space.bottom - 1);
+        return (
+            drag.rows.find((tr) => tr.getBoundingClientRect().bottom > y) ||
+            drag.rows[drag.rows.length - 1]
+        );
+    }
+
+    /** Holding the pointer near the headings or the footer scrolls, faster the further in it is. */
+    function tickScroll(drag) {
+        const space = rowSpace();
+        if (!space) return;
+        const above = space.top + 28 - drag.y;
+        const below = drag.y - (space.bottom - 28);
+        const step =
+            above > 0
+                ? -Math.min(24, Math.ceil(above / 3))
+                : below > 0
+                  ? Math.min(24, Math.ceil(below / 3))
+                  : 0;
+        if (!step) return;
+        const before = window.scrollY;
+        window.scrollBy(0, step);
+        if (window.scrollY !== before) tickTo(drag, rowNear(drag));
     }
 
     function clearSelection() {
@@ -1533,6 +1905,7 @@
             !state.selected.size ||
             state.editing ||
             state.dragging ||
+            state.ticking ||
             state.rowMenu ||
             $("dialog[open]")
         )
@@ -1564,42 +1937,604 @@
     }
 
     function renderSelection() {
+        const trash = inTrashView();
         Array.from(state.selected).forEach((id) => {
-            if (!jobById(id)) state.selected.delete(id);
+            const job = jobById(id);
+            /* deleted, or moved into or out of the trash (here or in another tab) */
+            if (!job || !!job.trashedAt !== trash) state.selected.delete(id);
         });
         const n = state.selected.size;
         $("#selectionBar").hidden = !n;
         $("#selCount").textContent = n + " selected";
-        $("#selSheet").hidden = !state.settings.appUrl;
-        $("#sendSheetItem").hidden = !state.settings.appUrl;
+        /* the whole page is ticked and more pages match: offer the rest (like the heading's box in Gmail) */
+        const rows = Array.from($("#rows").children);
+        let rest = 0;
+        if (
+            n &&
+            !state.ticking &&
+            rows.length === PAGE_SIZE &&
+            rows.every((tr) => state.selected.has(tr.dataset.id))
+        ) {
+            const list = visibleJobs();
+            if (list.some((j) => !state.selected.has(j.id))) rest = list.length;
+        }
+        $("#selAll").hidden = !rest;
+        $("#selAll").textContent = "Select all " + rest;
+        /* in the trash: Restore and Delete forever, instead of Favorite and Delete */
+        $("#selFavorite").hidden = trash;
+        $("#selRestore").hidden = !trash;
+        $("#selDeleteLabel").textContent = trash ? "Delete forever" : "Delete";
+        $("#selDelete").title = trash
+            ? "Delete the selected jobs for good (Del)"
+            : "Move the selected jobs to the trash (Del)";
+        const unfavorite = allFavorites(Array.from(state.selected));
+        $("#selFavorite").classList.toggle("on", unfavorite);
+        $("#selFavoriteLabel").textContent = unfavorite
+            ? "Unfavorite"
+            : "Favorite";
     }
 
-    async function removeJobs(ids) {
+    /* ----------------------------------------------------------- favorites */
+
+    const allFavorites = (ids) =>
+        ids.length > 0 && ids.every((id) => (jobById(id) || {}).favorite);
+
+    /** Favorite the jobs, or, when they all are already, unfavorite them. */
+    async function toggleFavorite(ids) {
+        const jobs = ids.map(jobById).filter(Boolean);
+        if (!jobs.length) return;
+        const on = !allFavorites(ids);
+        jobs.forEach((j) => {
+            if (on) j.favorite = true;
+            else delete j.favorite;
+        }); /* shows right away; storage confirms */
+        queueRender();
+        try {
+            await jtSetFavorite(
+                jobs.map((j) => j.id),
+                on,
+            );
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        const which =
+            jobs.length === 1 ? describe(jobs[0]) : plural(jobs.length, "job");
+        toast(on ? "Added to favorites." : "Removed from favorites.");
+    }
+
+    /* ---------------------------------------------------------------- trash */
+
+    /** Delete (the bar, Del, the row menu): to the trash, or out of it for good when it's open. */
+    function removeJobs(ids) {
+        return inTrashView() ? deleteForever(ids) : trashJobs(ids);
+    }
+
+    /** Deleted jobs go to the trash (the filter's last choice), to be restored or deleted forever. */
+    async function trashJobs(ids) {
+        if (!ids.length) return;
+        const moved = await jtSetTrashed(ids, true);
+        ids.forEach((id) => state.selected.delete(id));
+        toast(
+            moved.length === 1
+                ? "Moved " + describe(moved[0]) + " to the trash."
+                : "Moved " + plural(moved.length, "job") + " to the trash.",
+            {
+                action: "Undo",
+                run: () =>
+                    jtSetTrashed(
+                        moved.map((j) => j.id),
+                        false,
+                    ),
+            },
+        );
+    }
+
+    async function restoreJobs(ids) {
+        if (!ids.length) return;
+        const back = await jtSetTrashed(ids, false);
+        ids.forEach((id) => state.selected.delete(id));
+        toast(
+            back.length === 1
+                ? "Restored " + describe(back[0]) + "."
+                : "Restored " + plural(back.length, "job") + ".",
+            {
+                action: "Undo",
+                run: () =>
+                    jtSetTrashed(
+                        back.map((j) => j.id),
+                        true,
+                    ),
+            },
+        );
+    }
+
+    /** From the trash, for good; the message still offers Undo, which puts them back in the trash. */
+    async function deleteForever(ids) {
         if (!ids.length) return;
         const gone = await jtDeleteJobs(ids);
         ids.forEach((id) => state.selected.delete(id));
         toast(
             gone.length === 1
-                ? "Deleted " + describe(gone[0]) + "."
-                : "Deleted " + plural(gone.length, "job") + ".",
-            { kind: "deleted", action: "Undo", run: () => jtRestoreJobs(gone) },
+                ? "Deleted " + describe(gone[0]) + " forever."
+                : "Deleted " + plural(gone.length, "job") + " forever.",
+            { action: "Undo", run: () => jtRestoreJobs(gone) },
         );
+    }
+
+    /* ---------------------------------------------------------------- sheets */
+
+    /* the most a sheet's name can have */
+    const SHEET_NAME_MAX = 30;
+    const sheetById = (id) =>
+        state.sheets.list.find((s) => s.id === id) || null;
+    const openSheet = () =>
+        sheetById(state.sheets.active) || state.sheets.list[0];
+    const sheetTabEl = (id) =>
+        Array.from($("#sheetTabs").children).find(
+            (tab) => tab.dataset.sheet === id,
+        ) || null;
+
+    /** The open sheet's jobs (state.jobs), out of every saved job (state.all). */
+    function pickSheet() {
+        state.jobs = state.all.filter(
+            (j) => jtSheetOf(j, state.sheets) === state.sheets.active,
+        );
+    }
+
+    /**
+     * The tabs at the bottom left, one for each sheet, each with a button for its menu (Rename,
+     * Delete). They're drawn again only when sheets are added, renamed or deleted, and otherwise
+     * marked again, so both clicks of a double-click (rename) land on the same tab.
+     */
+    function renderSheets() {
+        if (state.renaming) return; /* not while a name is being typed */
+        const box = $("#sheetTabs");
+        const list = state.sheets.list;
+        const tabs = Array.from(box.children);
+        const same =
+            tabs.length === list.length &&
+            tabs.every(
+                (tab, i) =>
+                    tab.dataset.sheet === list[i].id &&
+                    tab.querySelector(".sheet-name").textContent ===
+                        list[i].name,
+            );
+        if (!same) {
+            const had = document.activeElement;
+            const from =
+                had && box.contains(had) ? had.closest("[data-sheet]") : null;
+            box.replaceChildren(...list.map(sheetTab));
+            const back = from && sheetTabEl(from.dataset.sheet);
+            if (back) back.querySelector(".sheet-name").focus();
+        }
+        Array.from(box.children).forEach((tab) => {
+            const on = tab.dataset.sheet === state.sheets.active;
+            tab.classList.toggle("on", on);
+            const name = tab.querySelector(".sheet-name");
+            if (on) name.setAttribute("aria-current", "true");
+            else name.removeAttribute("aria-current");
+        });
+        /* at the most: still pressable, to say why nothing is added */
+        const full = list.length >= JT_MAX_SHEETS;
+        $("#sheetAdd").setAttribute("aria-disabled", String(full));
+        $("#sheetAdd").title = full
+            ? "You can only have up to " + JT_MAX_SHEETS + " sheets"
+            : "Add a sheet";
+    }
+
+    function sheetTab(sheet) {
+        return h(
+            "div",
+            { class: "sheet-tab", "data-sheet": sheet.id },
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "sheet-name",
+                    onclick: () => chooseSheet(sheet.id),
+                    ondblclick: () => startRename(sheet.id),
+                    onkeydown: (e) => {
+                        if (e.key !== "F2") return; /* like a spreadsheet */
+                        e.preventDefault();
+                        startRename(sheet.id);
+                    },
+                },
+                sheet.name,
+            ),
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "sheet-more",
+                    "aria-label": "Rename, duplicate or delete " + sheet.name,
+                    "aria-haspopup": "menu",
+                    "aria-expanded": "false",
+                    title: "Rename, duplicate or delete",
+                    onclick: (e) => {
+                        if (state.sheetMenu && state.sheetMenu.id === sheet.id)
+                            closeSheetMenu(true);
+                        else openSheetMenu(sheet.id, e);
+                    },
+                },
+                icon("chevronDown"),
+            ),
+        );
+    }
+
+    function chooseSheet(id) {
+        if (id === state.sheets.active || !sheetById(id)) return;
+        setSheets({ list: state.sheets.list, active: id });
+    }
+
+    /** Show a change to the sheets made here (added, renamed or another one chosen), and keep it. */
+    function setSheets(next) {
+        next = jtSheetsFrom(next);
+        const moved = next.active !== state.sheets.active;
+        state.sheets = next;
+        sheetsChanged(moved);
+        jtSaveSheets(next).catch((err) => toast(err.message, { error: true }));
+    }
+
+    /**
+     * The sheets changed, here or in another tab. Another sheet open (`moved`) shows from its top,
+     * with nothing ticked and every job (a search stays).
+     */
+    function sheetsChanged(moved) {
+        if (moved) {
+            closeSheetMenu();
+            state.selected.clear();
+            state.status = null;
+            state.page = 0;
+            window.scrollTo(0, 0);
+        }
+        pickSheet();
+        renderSheets();
+        if (busyRows()) queueRender();
+        else render();
+    }
+
+    /** Scroll to a job (a new one, or ?focus=), opening its sheet first if another one is open. */
+    function pointOut(id) {
+        state.pendingFocus = id;
+        const job = state.all.find((j) => j.id === id);
+        const sheet = job && jtSheetOf(job, state.sheets);
+        if (sheet && sheet !== state.sheets.active)
+            setSheets({ list: state.sheets.list, active: sheet });
+        else if (busyRows()) queueRender();
+        else render();
+    }
+
+    /** Add a sheet ("Sheet 2", "Sheet 3") and open it. */
+    function addSheet() {
+        const list = state.sheets.list;
+        if (list.length >= JT_MAX_SHEETS) {
+            toast("You can only have up to " + JT_MAX_SHEETS + " sheets.");
+            return;
+        }
+        const taken = new Set(list.map((s) => s.name.toLowerCase()));
+        let n = list.length + 1;
+        while (taken.has("sheet " + n)) n++;
+        const sheet = { id: crypto.randomUUID(), name: "Sheet " + n };
+        setSheets({ list: list.concat(sheet), active: sheet.id });
+    }
+
+    /** Rename a sheet in its tab (a double-click, F2 or its menu): Enter or leaving the box keeps the name, Esc doesn't. */
+    function startRename(id) {
+        const tab = sheetTabEl(id);
+        const sheet = sheetById(id);
+        if (!tab || !sheet || state.renaming) return;
+        closeSheetMenu();
+        const input = h("input", {
+            type: "text",
+            class: "sheet-input",
+            value: sheet.name,
+            maxlength: String(SHEET_NAME_MAX),
+            "aria-label": "Sheet name",
+            spellcheck: "false",
+            autocomplete: "off",
+            onkeydown: (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    finishRename(true);
+                } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    finishRename(false);
+                }
+            },
+            onblur: () => finishRename(true),
+        });
+        state.renaming = { id, input };
+        tab.style.width = tab.offsetWidth + "px"; /* the input fills the tab, so its width doesn't change */
+        tab.classList.add("renaming");
+        tab.querySelector(".sheet-name").replaceWith(input);
+        input.focus();
+        input.select();
+    }
+
+    function finishRename(save) {
+        const r = state.renaming;
+        if (!r) return;
+        state.renaming = null;
+        const typing =
+            document.activeElement ===
+            r.input; /* Enter or Esc, not a click elsewhere */
+        const sheet = sheetById(r.id);
+        const name = r.input.value
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, SHEET_NAME_MAX);
+        /* a blank name keeps the old one; another sheet's name (in any case) isn't taken */
+        const changed = save && sheet && name && name !== sheet.name;
+        const taken = state.sheets.list.some(
+            (s) => s.id !== r.id && s.name.toLowerCase() === name.toLowerCase(),
+        );
+        $("#sheetTabs").replaceChildren(); /* drawn again, with the name */
+        if (changed && !taken)
+            setSheets({
+                list: state.sheets.list.map((s) =>
+                    s.id === r.id ? { id: s.id, name } : s,
+                ),
+                active: state.sheets.active,
+            });
+        else renderSheets();
+        if (changed && taken)
+            toast("There’s already a sheet called " + name + ".");
+        const tab = typing && sheetTabEl(r.id);
+        if (tab) quietFocus(tab.querySelector(".sheet-name"));
+    }
+
+    /**
+     * Back on the tab after Enter or Esc, for the keyboard, without the ring Chrome would draw
+     * after a key (asked: no highlight once a name is typed); the next key brings it back.
+     */
+    function quietFocus(el) {
+        const loud = () => {
+            el.classList.remove("quiet");
+            el.removeEventListener("keydown", loud);
+            el.removeEventListener("blur", loud);
+        };
+        el.classList.add("quiet");
+        el.addEventListener("keydown", loud);
+        el.addEventListener("blur", loud);
+        el.focus();
+    }
+
+    /**
+     * Delete a sheet (never the only one), asked first: its jobs, those in its trash too, are
+     * deleted for good, with no Undo (asked 2026-12-11).
+     */
+    function askDeleteSheet(id) {
+        const sheet = sheetById(id);
+        if (!sheet || state.sheets.list.length < 2) return;
+        const jobs = state.all.filter((j) => jtSheetOf(j, state.sheets) === id);
+        const trashed = jobs.filter((j) => j.trashedAt).length;
+        const live = jobs.length - trashed;
+        $("#sheetDeleteTitle").textContent = "Delete “" + sheet.name + "”?";
+        $("#sheetDeleteText").textContent = !jobs.length
+            ? "It has no jobs."
+            : (live
+                  ? "Its " +
+                    plural(live, "job") +
+                    (trashed ? " and the " + trashed + " in its trash" : "")
+                  : "The " + plural(trashed, "job") + " in its trash") +
+              " will be deleted too. This can’t be undone.";
+        state.sheetToDelete = id;
+        $("#sheetDeleteDialog").showModal();
+    }
+
+    /** Delete it (Delete sheet, in the dialog). The one before it (or after it) opens if it was open. */
+    async function deleteSheet() {
+        const id = state.sheetToDelete;
+        state.sheetToDelete = null;
+        $("#sheetDeleteDialog").close();
+        const list = state.sheets.list;
+        const i = list.findIndex((s) => s.id === id);
+        if (i < 0 || list.length < 2) return;
+        const to =
+            id === state.sheets.active
+                ? (list[i - 1] || list[i + 1]).id
+                : state.sheets.active;
+        let done;
+        try {
+            done = await jtDeleteSheet(id, to);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (!done) return;
+        const n = done.jobs.length;
+        toast(
+            "Deleted " +
+                done.sheet.name +
+                (n ? " and its " + plural(n, "job") : "") +
+                ".",
+        );
+    }
+
+    /**
+     * Duplicate a sheet (its menu): "Copy of Sheet 1", right after it, with a copy of each of its
+     * jobs (not those in its trash), opened when the copy is saved.
+     */
+    async function duplicateSheet(id) {
+        const sheet = sheetById(id);
+        if (!sheet) return;
+        if (state.sheets.list.length >= JT_MAX_SHEETS) {
+            toast("You can only have up to " + JT_MAX_SHEETS + " sheets.");
+            return;
+        }
+        let done;
+        try {
+            done = await jtCopySheet(id, freeSheetName("Copy of " + sheet.name));
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (!done) return;
+        const n = done.jobs.length;
+        toast(
+            "Duplicated " +
+                sheet.name +
+                (n ? " with its " + plural(n, "job") : "") +
+                ".",
+        );
+    }
+
+    /** `base`, or with a number when another sheet has that name (in any case), within SHEET_NAME_MAX. */
+    function freeSheetName(base) {
+        const taken = new Set(
+            state.sheets.list.map((s) => s.name.toLowerCase()),
+        );
+        base = base.slice(0, SHEET_NAME_MAX).trim();
+        let name = base;
+        for (let n = 2; taken.has(name.toLowerCase()); n++) {
+            const end = " " + n;
+            name = base.slice(0, SHEET_NAME_MAX - end.length).trim() + end;
+        }
+        return name;
+    }
+
+    /** Move jobs to another sheet (the row menu); Undo brings them back to this one. */
+    async function moveJobs(ids, to) {
+        const sheet = sheetById(to);
+        const from = state.sheets.active;
+        if (!ids.length || !sheet || to === from) return;
+        let moved;
+        try {
+            moved = await jtMoveJobs(ids, to);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        ids.forEach((id) => state.selected.delete(id));
+        toast(
+            "Moved " +
+                (moved.length === 1
+                    ? describe(moved[0])
+                    : plural(moved.length, "job")) +
+                " to " +
+                sheet.name +
+                ".",
+            {
+                action: "Undo",
+                run: () =>
+                    jtMoveJobs(
+                        moved.map((j) => j.id),
+                        from,
+                    ),
+            },
+        );
+    }
+
+    /** A sheet's menu: Rename, Duplicate and Delete, above its tab, or at the pointer after a right-click. */
+    function openSheetMenu(id, e) {
+        const sheet = sheetById(id);
+        const tab = sheetTabEl(id);
+        if (!sheet || !tab || state.renaming) return;
+        if (state.editing) commitEdit();
+        closeSheetMenu();
+        closeRowMenu();
+        closeMenus();
+        /* "Delete" stays in the menu, greyed out, when it's the only sheet; "Duplicate" when there's no room */
+        const only =
+            state.sheets.list.length < 2
+                ? "The only sheet can’t be deleted"
+                : "";
+        const full =
+            state.sheets.list.length >= JT_MAX_SHEETS
+                ? "You can only have up to " + JT_MAX_SHEETS + " sheets"
+                : "";
+        const item = (name, label, run, kind, off) =>
+            h(
+                "button",
+                {
+                    type: "button",
+                    role: "menuitem",
+                    class: kind,
+                    "aria-disabled": off ? "true" : null,
+                    title: off || null,
+                    onclick: () => {
+                        if (off) return;
+                        closeSheetMenu();
+                        run();
+                    },
+                },
+                icon(name),
+                label,
+            );
+        const menu = h(
+            "div",
+            {
+                class: "menu sheet-menu",
+                role: "menu",
+                tabindex: "-1",
+                "aria-label": sheet.name,
+                oncontextmenu: (event) => event.preventDefault(),
+                onkeydown: (event) => {
+                    if (moveInMenu(menu, event)) return;
+                    if (event.key !== "Escape" && event.key !== "Tab") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeSheetMenu(true);
+                },
+            },
+            item("pencil", "Rename", () => startRename(id)),
+            item("copy", "Duplicate", () => duplicateSheet(id), null, full),
+            item("trash", "Delete…", () => askDeleteSheet(id), "danger", only),
+        );
+        const more = tab.querySelector(".sheet-more");
+        document.body.append(menu);
+        state.sheetMenu = { menu, id, more };
+        more.setAttribute("aria-expanded", "true");
+        if (e && e.type === "contextmenu" && e.button === 2)
+            placeAtPointer(menu, e, tab);
+        else {
+            const r = tab.getBoundingClientRect();
+            const view = viewSize();
+            menu.style.left =
+                Math.max(
+                    8,
+                    Math.min(r.left, view.width - menu.offsetWidth - 8),
+                ) + "px";
+            menu.style.top = Math.max(8, r.top - menu.offsetHeight - 6) + "px";
+        }
+        menu.querySelector("button").focus({ preventScroll: true });
+    }
+
+    /** Close a sheet's menu; from the keyboard, the focus goes back to its tab. */
+    function closeSheetMenu(refocus) {
+        const open = state.sheetMenu;
+        if (!open) return;
+        state.sheetMenu = null;
+        open.menu.remove();
+        open.more.setAttribute("aria-expanded", "false");
+        const tab = sheetTabEl(open.id);
+        if (refocus && tab)
+            (open.more.isConnected
+                ? open.more
+                : tab.querySelector(".sheet-name")
+            ).focus();
     }
 
     /* ------------------------------------------------------- the row menu */
 
+    /* right-clicking these opens the browser's own menu instead */
+    const OWN_MENU = 'a, input:not([type="checkbox"]), textarea, select';
+
+    /** A right press doesn't focus the cell under it, so no blue border shows. */
+    function onRowPress(e) {
+        if (e.button === 2 && !e.target.closest(OWN_MENU)) e.preventDefault();
+    }
+
     /**
-     * Right-click on a row (or the Menu key or Shift+F10 on a cell): Copy and Delete, for that
-     * row, or for every checked row when it is one of them. Links and text boxes keep the
+     * Right-click on a row (or the Menu key or Shift+F10 on a cell): Copy, Paste (jobs copied here),
+     * Favorite, Move to each other sheet and Delete (in the trash: Copy, Restore and Delete forever),
+     * for that row, or for every checked row when it is one of them. Links and text boxes keep the
      * browser's own menu.
      */
     function onRowMenu(e) {
-        if (
-            e.target.closest(
-                'a, input:not([type="checkbox"]), textarea, select',
-            )
-        )
-            return;
+        if (e.target.closest(OWN_MENU)) return;
         const tr = e.target.closest("tr");
         const job = tr && jobById(tr.dataset.id);
         if (!job) return;
@@ -1608,22 +2543,109 @@
     }
 
     function openRowMenu(job, tr, e) {
-        if (state.editing) commitEdit(); /* an open status menu */
-        closeRowMenu();
-        closeMenus();
         const ids = state.selected.has(job.id)
             ? state.jobs
                   .filter((j) => state.selected.has(j.id))
                   .map((j) => j.id)
             : [job.id];
         const rows = ids.length > 1 ? " " + ids.length + " rows" : "";
+        const trash = inTrashView();
+        const others = trash
+            ? []
+            : state.sheets.list.filter((s) => s.id !== state.sheets.active);
+        showRowMenu(
+            [
+                [
+                    "copy",
+                    "Copy" + rows,
+                    () => copyRows(ids.map(jobById).filter(Boolean)),
+                ],
+                pasteItem(),
+                ...(trash
+                    ? [
+                          ["reset", "Restore" + rows, () => restoreJobs(ids)],
+                          [
+                              "trash",
+                              "Delete forever" + rows,
+                              () => deleteForever(ids),
+                              "danger",
+                          ],
+                      ]
+                    : [
+                          allFavorites(ids)
+                              ? [
+                                    "star",
+                                    "Unfavorite" + rows,
+                                    () => toggleFavorite(ids),
+                                    "on",
+                                ]
+                              : [
+                                    "star",
+                                    "Favorite" + rows,
+                                    () => toggleFavorite(ids),
+                                ],
+                          /* to each other sheet; a line above and below sets them apart */
+                          ...(others.length
+                              ? [
+                                    "sep",
+                                    ...others.map((s) => [
+                                        "moveTo",
+                                        "Move" + rows + " to " + s.name,
+                                        () => moveJobs(ids, s.id),
+                                    ]),
+                                    "sep",
+                                ]
+                              : []),
+                          [
+                              "trash",
+                              "Delete" + rows,
+                              () => trashJobs(ids),
+                              "danger",
+                          ],
+                      ]),
+            ],
+            e,
+            { tr, label: "Actions for " + (rows.trim() || describe(job)) },
+        );
+    }
+
+    /**
+     * Right-click where there's no row (a sheet without jobs, or under or beside the rows): Paste,
+     * when jobs were copied here. Otherwise, and on links and text boxes, the browser's own menu.
+     */
+    function onTableMenu(e) {
+        if (
+            e.defaultPrevented ||
+            e.target.closest(OWN_MENU) ||
+            e.target.closest("#rows, #tableFoot")
+        )
+            return;
+        const paste = pasteItem();
+        if (!paste) return;
+        e.preventDefault();
+        showRowMenu([paste], e, { label: "Paste" });
+    }
+
+    /**
+     * The right-click menu, at the pointer: `items` are [icon, label, run, kind], "sep" for a line,
+     * or null (left out). `at.tr`: the row it's for, shaded while it's open.
+     */
+    function showRowMenu(items, e, at) {
+        if (state.editing) commitEdit(); /* an open status menu */
+        closeRowMenu();
+        closeMenus();
+        closeSheetMenu();
+        const tr = at.tr || null;
         const cell = e.target.closest("td.cell");
-        /* closing it puts the focus back where it came from */
+        /* opened from the keyboard, closing it puts the focus back where it came from; after a
+           right-click that would outline the cell */
+        const keys = e.button !== 2;
         const back = () => {
             closeRowMenu();
-            if (cell && cell.isConnected) cell.focus({ preventScroll: true });
+            if (keys && cell && cell.isConnected)
+                cell.focus({ preventScroll: true });
         };
-        const item = (name, label, run, kind) =>
+        const item = ([name, label, run, kind]) =>
             h(
                 "button",
                 {
@@ -1636,7 +2658,7 @@
                     },
                 },
                 icon(name),
-                label + rows,
+                label,
             );
         const menu = h(
             "div",
@@ -1644,7 +2666,7 @@
                 class: "menu row-menu",
                 role: "menu",
                 tabindex: "-1",
-                "aria-label": "Actions for " + (rows.trim() || describe(job)),
+                "aria-label": at.label,
                 oncontextmenu: (event) => event.preventDefault(),
                 onkeydown: (event) => {
                     if (moveInMenu(menu, event)) return;
@@ -1654,15 +2676,18 @@
                     back();
                 },
             },
-            item("copy", "Copy", () =>
-                copyRows(ids.map(jobById).filter(Boolean)),
-            ),
-            item("trash", "Delete", () => removeJobs(ids), "danger"),
+            ...items
+                .filter(Boolean)
+                .map((it) =>
+                    it === "sep"
+                        ? h("div", { class: "menu-sep", role: "separator" })
+                        : item(it),
+                ),
         );
-        tr.classList.add("context"); /* gray, like a hovered row */
+        if (tr) tr.classList.add("context"); /* gray, like a hovered row */
         document.body.append(menu);
         state.rowMenu = { menu, tr };
-        placeAtPointer(menu, e, cell || tr);
+        placeAtPointer(menu, e, cell || tr || e.target);
         menu.querySelector("button").focus({ preventScroll: true });
     }
 
@@ -1683,7 +2708,7 @@
         if (!open) return;
         state.rowMenu = null;
         open.menu.remove();
-        open.tr.classList.remove("context");
+        if (open.tr) open.tr.classList.remove("context");
         flushRender();
     }
 
@@ -1758,7 +2783,7 @@
         }
         if (!job.source && job.link)
             job.source = sourceName_((parseUrl_(job.link) || {}).host || "");
-        const dup = jtFindDuplicate(state.jobs, job.link);
+        const dup = jtFindDuplicate(state.jobs, job);
         if (dup && !form.dataset.force) {
             form.dataset.force = "1";
             note.hidden = false;
@@ -1768,12 +2793,11 @@
                 ". Click Add job again to add it anyway.";
             return;
         }
-        const saved = await jtAddJob(job);
+        const saved = await jtAddJob(job, state.sheets.active);
         $("#jobDialog").close();
         state.pendingFocus = saved.id;
         queueRender();
         toast("Added " + describe(saved) + ".", {
-            kind: "added",
             action: "Undo",
             run: () => jtDeleteJobs([saved.id]),
         });
@@ -1801,85 +2825,155 @@
         closeMenus();
         const list = jobsToExport();
         if (!list.length) {
-            toast("There are no jobs to export.", { kind: "warning" });
+            toast("There are no jobs to export.");
             return;
         }
+        /* downloads end with a Favorite column, which Import CSV reads back */
         const fields = exportFields();
+        const all = fields.concat(JT_FAVORITE_COLUMN);
         if (kind === "csv") {
             download(
-                "job-tracker-" + today() + ".csv",
-                jtCsv(list, fields),
+                "jobsave-" + today() + ".csv",
+                jtCsv(list, all),
                 "text/csv;charset=utf-8",
             );
-            toast("Downloaded " + plural(list.length, "job") + " as CSV.", {
-                kind: "downloaded",
-            });
+            toast("Downloaded " + plural(list.length, "job") + " as CSV.");
         } else if (kind === "xlsx") {
             download(
-                "job-tracker-" + today() + ".xlsx",
-                jtXlsx(list, "Job Updates", fields),
+                "jobsave-" + today() + ".xlsx",
+                jtXlsx(list, "Job Updates", all),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             );
             toast(
                 "Downloaded " +
                     plural(list.length, "job") +
                     " as an Excel file.",
-                { kind: "downloaded" },
             );
         } else if (kind === "copy") {
             await copyRows(list);
-        } else if (kind === "sheet") {
-            sendToSheet(list.map((j) => j.id));
         }
     }
 
     /* every export has the table's column order, hidden columns included in their places */
     const exportFields = () => state.layout.order.map(fieldByKey);
 
-    /** Copy jobs to paste into Google Sheets. */
+    /** Copy jobs to paste into Google Sheets, or into a sheet here (pasteJobs). */
     async function copyRows(list) {
+        const text = jtRowsForSheets(list, exportFields());
         try {
-            await navigator.clipboard.writeText(
-                jtRowsForSheets(list, exportFields()),
-            );
-            toast("Copied successfully.", { kind: "copied" });
+            await navigator.clipboard.writeText(text);
         } catch (e) {
-            toast("Couldn’t copy. Try Download CSV instead.", {
-                kind: "error",
-            });
-        }
-    }
-
-    async function sendToSheet(ids, msgBox) {
-        toast(
-            "Sending " + plural(ids.length, "job") + " to your Google Sheet…",
-            { kind: "sending" },
-        );
-        const res = await chrome.runtime.sendMessage({
-            type: "sheet-send",
-            ids,
-        });
-        if (!res || res.error) {
-            toast((res && res.error) || "Couldn’t reach your Google Sheet.", {
-                kind: "error",
-            });
+            toast("Couldn’t copy. Try Download CSV instead.", { error: true });
             return;
         }
-        const extra = [
-            res.duplicates ? res.duplicates + " already there" : "",
-            res.skipped ? res.skipped + " without a company or title" : "",
-        ]
-            .filter(Boolean)
-            .join(", ");
-        const text =
-            "Added " +
-            plural(res.added, "job") +
-            " to your Google Sheet" +
-            (extra ? " (" + extra + ")" : "") +
-            ".";
-        /* nothing new (all were there already): just information */
-        toast(text, { kind: res.added ? "sent" : "info" });
-        if (msgBox) note(msgBox, "ok", text);
+        rememberCopy(text, list);
+        toast("Copied successfully.");
+    }
+
+    /* ---------------------------------------------------- pasting jobs */
+
+    /* copied jobs, for the browser session (another Jobsave tab can paste them too) */
+    const COPIED_KEY = "copiedJobs";
+
+    /**
+     * The jobs just copied, whole (the copied text has only the columns): Ctrl+V or Paste in the
+     * right-click menu adds them to the open sheet. The text tells whether the clipboard still
+     * holds them.
+     */
+    function rememberCopy(text, list) {
+        state.copied = { text, jobs: list.map((j) => Object.assign({}, j)) };
+        chrome.storage.session
+            .set({ [COPIED_KEY]: state.copied })
+            .catch(() => {});
+    }
+
+    /* text copied on this page instead (a cell's text, a search): the clipboard no longer holds jobs */
+    function forgetCopy() {
+        if (!state.copied) return;
+        state.copied = null;
+        chrome.storage.session.remove(COPIED_KEY).catch(() => {});
+    }
+
+    /** "Paste 2 jobs", for the right-click menus; none in the trash, or with nothing copied. */
+    function pasteItem() {
+        if (!state.copied || inTrashView()) return null;
+        const jobs = state.copied.jobs;
+        return ["paste", "Paste " + plural(jobs.length, "job"), () => pasteJobs(jobs)];
+    }
+
+    /** Ctrl+V outside text boxes: jobs copied here go into the open sheet, if the clipboard still holds them. */
+    function onPaste(e) {
+        if (e.defaultPrevented || !state.copied || state.editing || $("dialog[open]")) return;
+        const target = e.target && e.target.closest ? e.target : null;
+        if (
+            target &&
+            (target.isContentEditable ||
+                target.closest(
+                    'input:not([type="checkbox"]):not([type="radio"]), textarea, select',
+                ))
+        )
+            return;
+        const same = (t) => String(t || "").replace(/\r\n?/g, "\n").trim();
+        const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+        if (!text || same(text) !== same(state.copied.text)) return;
+        e.preventDefault();
+        pasteJobs(state.copied.jobs);
+    }
+
+    /**
+     * Add copies of jobs to the open sheet. Those already in it are left out, as Import CSV does;
+     * when all of them are, the message offers to paste them anyway.
+     */
+    async function pasteJobs(jobs, anyway) {
+        closeRowMenu();
+        if (inTrashView()) {
+            toast("Jobs can’t be pasted into the trash.");
+            return;
+        }
+        const sheet = openSheet();
+        const live = liveJobs();
+        const fresh = anyway
+            ? jobs
+            : jobs.filter((j) => !jtFindDuplicate(live, j));
+        const skipped = jobs.length - fresh.length;
+        if (!fresh.length) {
+            toast(
+                (jobs.length === 1 ? "That job is" : "Those jobs are") +
+                    " already in " +
+                    sheet.name +
+                    ".",
+                { action: "Paste anyway", run: () => pasteJobs(jobs, true) },
+            );
+            return;
+        }
+        let added;
+        try {
+            added = await jtAddJobs(fresh, sheet.id);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        state.pendingFocus = added[0].id;
+        queueRender();
+        toast(
+            "Pasted " +
+                (added.length === 1
+                    ? describe(added[0])
+                    : plural(added.length, "job")) +
+                " into " +
+                sheet.name +
+                "." +
+                (skipped
+                    ? " " +
+                      plural(skipped, "job") +
+                      (skipped === 1 ? " was" : " were") +
+                      " already there."
+                    : ""),
+            {
+                action: "Undo",
+                run: () => jtDeleteJobs(added.map((j) => j.id)),
+            },
+        );
     }
 
     /** Close the toolbar's menus (except `keep`). */
@@ -1906,10 +3000,15 @@
         if (!file) return;
         const parsed = jtJobsFromCsv(await file.text());
         if (parsed.error) {
-            toast(parsed.error, { kind: "error" });
+            toast(parsed.error, { error: true });
             return;
         }
-        const seen = new Set(state.jobs.map((j) => j.key).filter(Boolean));
+        /* jobs in the trash don't count: importing one adds it again */
+        const seen = new Set(
+            liveJobs()
+                .map((j) => j.key)
+                .filter(Boolean),
+        );
         const fresh = [];
         let dups = 0;
         parsed.jobs.forEach((j) => {
@@ -1945,11 +3044,10 @@
     }
 
     async function confirmImport() {
-        const added = await jtAddJobs(state.pendingImport);
+        const added = await jtAddJobs(state.pendingImport, state.sheets.active);
         state.pendingImport = [];
         $("#importDialog").close();
         toast("Imported " + plural(added.length, "job") + ".", {
-            kind: "imported",
             action: "Undo",
             run: () => jtDeleteJobs(added.map((j) => j.id)),
         });
@@ -1957,68 +3055,610 @@
 
     /* the developer button (see dev.js) */
     async function addDummyJobs() {
-        const added = await jtAddJobs(jtDummyJobs(50));
+        const added = await jtAddJobs(jtDummyJobs(50), state.sheets.active);
         toast("Added " + plural(added.length, "dummy job") + ".", {
-            kind: "added",
             action: "Undo",
             run: () => jtDeleteJobs(added.map((j) => j.id)),
         });
     }
 
-    /* ------------------------------------------------------------ settings */
+    /* ------------------------------------------------------------ account */
 
-    function note(box, kind, text) {
-        box.hidden = !text;
-        box.className = "alert" + (kind ? " " + kind : "");
-        box.textContent = text || "";
+    /* cloud-config.js names the Supabase project; cloud.js (in the background) does the saving */
+    const cloudReady = () =>
+        typeof JT_CLOUD !== "undefined" && !!(JT_CLOUD.url && JT_CLOUD.anonKey);
+    const savedWhen = (iso) =>
+        new Date(iso).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        });
+
+    /** Settings > Account: Google sign-in, and where the jobs are kept. With "failed", a sign-in error to show. */
+    async function renderAccount(failed) {
+        const st =
+            (await chrome.runtime.sendMessage({ type: "cloud-status" })) || {};
+        const problem = failed || st.error;
+        const alert = problem
+            ? h(
+                  "div",
+                  { class: "alert err", role: "alert" },
+                  icon("alert"),
+                  h("span", { class: "alert-text" }, problem),
+              )
+            : null;
+        const button = (id, cls, label, run, ...kids) =>
+            h(
+                "button",
+                { type: "button", class: "btn " + cls, id, onclick: run },
+                ...kids,
+                label,
+            );
+        let note =
+            savedCount() +
+            " saved in this browser profile only. Removing the extension deletes them, so download a copy (Export) now and then.";
+        if (!st.ready) {
+            $("#accountBox").replaceChildren(
+                h(
+                    "p",
+                    { class: "desc" },
+                    "Signing in to keep your jobs in an account isn’t set up in this copy of Jobsave. Whoever installs it fills in extension/cloud-config.js (see the README, “Saving to an account”).",
+                ),
+            );
+        } else if (!st.signedIn) {
+            $("#accountBox").replaceChildren(
+                h(
+                    "p",
+                    { class: "desc" },
+                    "Sign in with Google to keep your job list in your account. It’s saved there as you go and appears on any computer where you sign in. The jobs already here come along.",
+                ),
+                button(
+                    "cloudSignIn",
+                    "btn-primary",
+                    "Sign in with Google",
+                    cloudSignIn,
+                    googleMark(),
+                ),
+                ...(alert ? [alert] : []),
+            );
+        } else {
+            $("#accountBox").replaceChildren(
+                h(
+                    "div",
+                    { class: "setting" },
+                    h(
+                        "div",
+                        { class: "setting-text" },
+                        h("label", {}, st.email || "Signed in"),
+                        h(
+                            "p",
+                            { id: "cloudWhen" },
+                            st.busy
+                                ? "Saving…"
+                                : st.syncedAt
+                                  ? "Saved to your account " +
+                                    savedWhen(st.syncedAt) +
+                                    "."
+                                  : "Not saved yet.",
+                        ),
+                    ),
+                    h(
+                        "div",
+                        { class: "account-actions" },
+                        button(
+                            "cloudSignOut",
+                            "btn-ghost",
+                            "Sign out",
+                            cloudSignOut,
+                        ),
+                    ),
+                ),
+                ...(alert ? [alert] : []),
+                accountDeleteRow(st),
+            );
+            note =
+                savedCount() +
+                ", kept in this browser and in your account (" +
+                (st.email || "signed in") +
+                "). Signing out keeps them here.";
+        }
+        $("#dataNote").textContent = note;
     }
 
-    /** Disable the buttons that talk to the Google Sheet while one of them is working. */
-    function busy(on) {
-        document.querySelectorAll("[data-busy]").forEach((b) => {
-            b.disabled = on;
+    /** Google's colored "G", as Google asks sign-in buttons to show it. */
+    function googleMark() {
+        const NS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(NS, "svg");
+        Object.entries({
+            viewBox: "0 0 48 48",
+            width: 16,
+            height: 16,
+            "aria-hidden": "true",
+            class: "icon google-mark",
+        }).forEach(([k, v]) => svg.setAttribute(k, v));
+        [
+            [
+                "#EA4335",
+                "M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z",
+            ],
+            [
+                "#4285F4",
+                "M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z",
+            ],
+            [
+                "#FBBC05",
+                "M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z",
+            ],
+            [
+                "#34A853",
+                "M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z",
+            ],
+        ].forEach(([fill, d]) => {
+            const path = document.createElementNS(NS, "path");
+            path.setAttribute("fill", fill);
+            path.setAttribute("d", d);
+            svg.appendChild(path);
         });
+        return svg;
+    }
+
+    /* this tab goes to Google and comes back through signin.html (cloud.js); no pop-up window */
+    async function cloudSignIn(e) {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        const res =
+            (await chrome.runtime.sendMessage({ type: "cloud-sign-in" })) || {};
+        if (res.url) location.assign(res.url);
+        else if (res.error) await renderAccount(res.error);
+    }
+
+    /** Delete account, asked twice: first the button, then "Delete your account?" with Cancel. */
+    function accountDeleteRow(st) {
+        const asking = !!state.confirmDeleteAccount;
+        const button = (id, cls, label, run) =>
+            h(
+                "button",
+                { type: "button", class: "btn " + cls, id, onclick: run },
+                label,
+            );
+        const ask = (yes) => async () => {
+            state.confirmDeleteAccount = yes;
+            await renderAccount();
+            $(yes ? "#cloudDeleteNo" : "#cloudDelete")?.focus();
+        };
+        return h(
+            "div",
+            { class: "setting account-delete" },
+            h(
+                "div",
+                { class: "setting-text" },
+                h(
+                    "label",
+                    {},
+                    asking ? "Delete your account?" : "Delete account",
+                ),
+                h(
+                    "p",
+                    {},
+                    asking
+                        ? "This deletes " +
+                              (st.email || "your account") +
+                              " and the copy of your jobs saved in it. Jobs in this browser, or on your other computers, stay there. It can’t be undone."
+                        : "Deletes your account and the copy of your jobs saved in it. The jobs in this browser stay.",
+                ),
+            ),
+            h(
+                "div",
+                { class: "account-actions" },
+                ...(asking
+                    ? [
+                          button(
+                              "cloudDeleteNo",
+                              "btn-ghost",
+                              "Cancel",
+                              ask(false),
+                          ),
+                          button(
+                              "cloudDeleteYes",
+                              "btn-secondary btn-danger",
+                              "Delete account",
+                              cloudDeleteAccount,
+                          ),
+                      ]
+                    : [
+                          button(
+                              "cloudDelete",
+                              "btn-secondary btn-danger",
+                              "Delete account…",
+                              ask(true),
+                          ),
+                      ]),
+            ),
+        );
+    }
+
+    async function cloudDeleteAccount(e) {
+        e.currentTarget.disabled = true;
+        const res =
+            (await chrome.runtime.sendMessage({
+                type: "cloud-delete-account",
+            })) || {};
+        state.confirmDeleteAccount = false;
+        await renderAccount(res.error);
+        if (!res.error)
+            toast("Account deleted. Your jobs stay in this browser.");
+    }
+
+    async function cloudSignOut() {
+        await chrome.runtime.sendMessage({ type: "cloud-sign-out" });
+        await renderAccount();
+        toast("Signed out. Your jobs stay in this browser.");
+    }
+
+    /* ------------------------------------------------------------ settings */
+
+    /** Settings shows one section at a time, chosen in its sidebar. */
+    function showSettingsPane(name) {
+        state.settingsPane = name;
+        document
+            .querySelectorAll("#settingsDialog .settings-nav [data-pane]")
+            .forEach((b) =>
+                b.setAttribute("aria-current", String(b.dataset.pane === name)),
+            );
+        document.querySelectorAll("#settingsPane > section").forEach((sec) => {
+            sec.hidden = sec.dataset.pane !== name;
+        });
+        $("#settingsPane").scrollTop = 0;
     }
 
     function openSettings() {
         const s = state.settings;
+        state.confirmDeleteAccount = false;
+        showSettingsPane(
+            state.settingsPane || (cloudReady() ? "account" : "appearance"),
+        );
+        renderAccount();
+        renderThemes();
         $("#setAuto").checked = !!s.autoOnApply;
+        renderCardStyles();
+        readSiteAccess();
         renderDefaultStatus();
-        renderSheetSettings();
-        note($("#sheetMsg"), "", "");
+        renderAbout();
         $("#dataNote").textContent =
-            plural(state.jobs.length, "job") +
+            savedCount() +
             " saved in this browser profile only. Removing the extension deletes them, so download a copy (Export) now and then.";
         if (!$("#settingsDialog").open) $("#settingsDialog").showModal();
     }
 
-    function renderSheetSettings() {
-        const s = state.settings;
-        $("#sheetOff").hidden = !!s.appUrl;
-        $("#sheetOn").hidden = !s.appUrl;
-        $("#setSheetSync").checked = !!s.sheetSync;
-        const where = s.tableName
-            ? "“" + s.tableName + "” on " + (s.sheetName || "your sheet")
-            : s.sheetName || "your sheet";
-        $("#sheetStatus").replaceChildren(
-            "Connected to " + where + ". ",
-            isWebLink(s.sheetUrl)
-                ? h(
-                      "a",
-                      { href: s.sheetUrl, target: "_blank", rel: "noopener" },
-                      "Open sheet",
-                  )
-                : "",
+    /* Settings > Theme: System, Light or Dark (base.css has the colors; theme.js applies them) */
+    function renderThemes() {
+        const current = (/(light|dark)$/.exec(state.settings.theme || "") || [
+            "system",
+        ])[0]; /* older "slate-dark" counts as dark */
+        const preview = (mode) =>
+            h(
+                "span",
+                { class: "theme-preview", "data-mode": mode },
+                h("span", { class: "tp-bar" }, h("span", { class: "tp-logo" })),
+                h(
+                    "span",
+                    { class: "tp-card" },
+                    h("span", { class: "tp-line" }),
+                    h("span", { class: "tp-line short" }),
+                    h("span", { class: "tp-chip" }),
+                ),
+            );
+        const option = (choice, name, label, ...previews) =>
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "theme-option",
+                    "data-choice": choice,
+                    "aria-label": label,
+                    "aria-pressed": String(choice === current),
+                    onclick: () => chooseTheme(choice),
+                },
+                h(
+                    "span",
+                    { class: "theme-look", "aria-hidden": "true" },
+                    ...previews,
+                ),
+                h("span", { class: "theme-name", "aria-hidden": "true" }, name),
+            );
+        const list = $("#themeList");
+        if (!list.children.length)
+            list.replaceChildren(
+                option(
+                    "system",
+                    "System",
+                    "System: light or dark like your computer",
+                    preview("light"),
+                    preview("dark"),
+                ),
+                option("light", "Light", "Light", preview("light")),
+                option("dark", "Dark", "Dark", preview("dark")),
+            );
+        pressChoice(list, current);
+    }
+
+    /** Mark the chosen tile; drawn once and then updated, so a redraw keeps keyboard focus there. */
+    function pressChoice(list, current) {
+        list.querySelectorAll("[data-choice]").forEach((b) =>
+            b.setAttribute(
+                "aria-pressed",
+                String(b.dataset.choice === current),
+            ),
         );
     }
 
-    async function ask(msg, box) {
-        const res = await chrome.runtime.sendMessage(msg);
-        if (res && res.error) {
-            if (box) note(box, "err", res.error);
-            throw new Error(res.error);
+    function chooseTheme(choice) {
+        state.settings.theme = choice;
+        window.jtTheme.apply(
+            choice,
+        ); /* at once; other open pages follow the saved setting */
+        chrome.storage.sync.set({ theme: choice });
+        renderThemes();
+        $('#themeList [data-choice="' + choice + '"]').focus();
+    }
+
+    /* Settings > Confirmation card > Card style (cardStyle): the card with the job, one line, or
+       nothing but the toolbar icon's tick. background.js shows it (toast.js draws it); jobs added
+       by hand always get the full card. The third item is the button's tooltip. */
+    const CARD_STYLES = [
+        [
+            "full",
+            "Default",
+            "Default: a card with the job’s title and company, Undo and Open Jobsave",
+        ],
+        [
+            "minimal",
+            "Minimal",
+            "Minimal: one line saying the job was added, with Undo",
+        ],
+        [
+            "hidden",
+            "Hidden",
+            "Hidden: nothing on the page, only a tick on the Jobsave icon",
+        ],
+    ];
+
+    function renderCardStyles() {
+        renderCardStyle();
+        renderCardLook();
+    }
+
+    /** A row of buttons like Card appearance's; drawn once, then re-marked (pressChoice) to keep focus. */
+    function renderCardStyle() {
+        const current = CARD_STYLES.some(
+            ([c]) => c === state.settings.cardStyle,
+        )
+            ? state.settings.cardStyle
+            : "full";
+        $("#cardTest").disabled = current === "hidden"; /* nothing to show */
+        const box = $("#cardStyle");
+        if (!box.children.length)
+            box.replaceChildren(
+                ...CARD_STYLES.map(([choice, name, tip]) =>
+                    h(
+                        "button",
+                        {
+                            type: "button",
+                            "data-choice": choice,
+                            title: tip,
+                            onclick: () => chooseCardStyle(choice),
+                        },
+                        name,
+                    ),
+                ),
+            );
+        pressChoice(box, current);
+    }
+
+    /* Settings > Confirmation card > Card appearance: System, Light or Dark (cardMode); toast.js draws it */
+    const CARD_LOOKS = [
+        ["system", "System"],
+        ["light", "Light"],
+        ["dark", "Dark"],
+    ];
+
+    function renderCardLook() {
+        const mode = ["light", "dark"].includes(state.settings.cardMode)
+            ? state.settings.cardMode
+            : "system";
+        const box = $("#cardLook");
+        if (!box.children.length)
+            box.replaceChildren(
+                ...CARD_LOOKS.map(([choice, name]) =>
+                    h(
+                        "button",
+                        {
+                            type: "button",
+                            "data-choice": choice,
+                            onclick: () => chooseCardLook(choice),
+                        },
+                        name,
+                    ),
+                ),
+            );
+        const hidden =
+            state.settings.cardStyle === "hidden"; /* no card to style */
+        box.querySelectorAll("button").forEach((b) => {
+            b.setAttribute("aria-pressed", String(b.dataset.choice === mode));
+            b.disabled = hidden;
+        });
+    }
+
+    function chooseCardLook(choice) {
+        state.settings.cardMode = choice;
+        chrome.storage.sync.set({ cardMode: choice });
+        renderCardLook();
+        $('#cardLook [data-choice="' + choice + '"]').focus();
+    }
+
+    /** Test: draw a sample card as a job site would show it (toast.js), in the chosen style, above Settings. */
+    async function testCard() {
+        const res =
+            (await chrome.runtime.sendMessage({ type: "test-card" })) || {};
+        if (!res.view) return; /* Hidden: the button is off then */
+        jobTrackerToast(res.view, res.font, false, $("#settingsDialog"));
+    }
+
+    function chooseCardStyle(choice) {
+        state.settings.cardStyle = choice;
+        chrome.storage.sync.set({ cardStyle: choice });
+        renderCardStyles();
+        renderSiteAccess();
+        $('#cardStyle [data-choice="' + choice + '"]').focus();
+    }
+
+    /* -------------------------------------------------- the card on every site */
+
+    /**
+     * Access to all sites is optional (manifest.json): it lets the card show on the company sites
+     * Apply leads to. The first time a card couldn't be shown there, background.js said so in a
+     * notification and noted the ask (JT_SITE_ASK_KEY); this page then offers it in a bar until it
+     * is answered, and Settings > Confirmation card has it as a switch. Chrome asks only after a click.
+     */
+    async function readSiteAccess() {
+        const [granted, saved] = await Promise.all([
+            jtHasAllSites(),
+            chrome.storage.local.get(JT_SITE_ASK_KEY),
+        ]);
+        state.allSites = granted;
+        state.siteAsk = saved[JT_SITE_ASK_KEY] || null;
+        renderSiteAccess();
+    }
+
+    function renderSiteAccess() {
+        const asked =
+            state.siteAskOpen ||
+            (!!state.siteAsk && state.siteAsk.answered === "");
+        $("#siteBar").hidden =
+            !!state.allSites || !asked || state.settings.cardStyle === "hidden";
+        $("#setAllSites").checked = !!state.allSites;
+    }
+
+    /** Chrome's own question; it must start straight from the click, before anything is awaited. */
+    function askForAllSites() {
+        return chrome.permissions
+            .request({ origins: JT_ALL_SITES })
+            .catch(() => false);
+    }
+
+    async function answerSiteAccess(answer) {
+        state.siteAskOpen = false;
+        await chrome.storage.local.set({
+            [JT_SITE_ASK_KEY]: {
+                at:
+                    (state.siteAsk && state.siteAsk.at) ||
+                    new Date().toISOString(),
+                answered: answer,
+            },
+        });
+        await readSiteAccess();
+    }
+
+    async function allowAllSites() {
+        const granted = await askForAllSites();
+        await answerSiteAccess(granted ? "yes" : "no");
+        if (granted) toast("The card now shows on every site.");
+    }
+
+    async function onSiteSwitch(e) {
+        const sw = e.currentTarget;
+        if (sw.checked) {
+            const granted = await askForAllSites();
+            if (granted) await answerSiteAccess("yes");
+            else sw.checked = false;
+        } else {
+            await chrome.permissions
+                .remove({ origins: JT_ALL_SITES })
+                .catch(() => false);
+            await readSiteAccess();
         }
-        return res;
+    }
+
+    /** From the notification's "Show the card on every site" (or #site-access): offer it here. */
+    async function offerSiteAccess() {
+        state.siteAskOpen = true;
+        await readSiteAccess();
+        if (state.allSites) {
+            state.siteAskOpen = false;
+            toast("Jobsave already shows its card on every site.");
+        } else if (state.settings.cardStyle !== "hidden")
+            $("#siteAllow").focus();
+    }
+
+    /* ------------------------------------------------------------- about */
+
+    /** Jobsave's website and tip page (links.js): buttons in the top bar, each once it has an address. */
+    function renderTopLinks() {
+        const links = window.JT_LINKS || {};
+        for (const [id, href] of [
+            ["#homeLink", links.home],
+            ["#tipLink", links.tip],
+        ]) {
+            $(id).hidden = !href;
+            if (href) $(id).href = href;
+        }
+    }
+
+    /** Settings > About: the version, the tip page and Jobsave's own pages (links.js). */
+    function renderAbout() {
+        const links = window.JT_LINKS || {};
+        const link = (href, label, ...kids) =>
+            h("a", { href, target: "_blank", rel: "noopener" }, ...kids, label);
+        const pages = [
+            links.home ? link(links.home, "Website") : null,
+            links.privacy ? link(links.privacy, "Privacy policy") : null,
+        ].filter(Boolean);
+        $("#aboutBox").replaceChildren(
+            h(
+                "p",
+                { class: "about-version" },
+                "Jobsave " + chrome.runtime.getManifest().version,
+            ),
+            h(
+                "p",
+                { class: "desc" },
+                "Free to use. Saves the jobs you apply to, in your browser and, if you sign in, in your account.",
+            ),
+            ...(links.tip
+                ? [
+                      h(
+                          "div",
+                          { class: "setting" },
+                          h(
+                              "div",
+                              { class: "setting-text" },
+                              h("label", {}, "Leave a tip"),
+                              h(
+                                  "p",
+                                  {},
+                                  "If Jobsave helped your job hunt, a tip keeps it free and going.",
+                              ),
+                          ),
+                          h(
+                              "a",
+                              {
+                                  class: "btn btn-secondary",
+                                  id: "aboutTip",
+                                  href: links.tip,
+                                  target: "_blank",
+                                  rel: "noopener",
+                              },
+                              icon("heart"),
+                              "Leave a tip",
+                          ),
+                      ),
+                  ]
+                : []),
+            ...(pages.length
+                ? [h("p", { class: "about-links" }, ...pages)]
+                : []),
+        );
     }
 
     /* ------------------------------------------------------------- updates */
@@ -2043,32 +3683,18 @@
 
     /* -------------------------------------------------------------- toasts */
 
-    /* each kind of message: its color (a class, see app.css) and its icon */
-    const TOAST_KINDS = {
-        added: ["ok", "checkCircle"],
-        imported: ["ok", "upload"],
-        sent: ["ok", "sheet"],
-        deleted: ["deleted", "trash"],
-        downloaded: ["info", "download"],
-        copied: ["info", "copy"],
-        sending: ["info", "sheet"],
-        info: ["info", "info"],
-        warning: ["warn", "info"],
-        error: ["err", "alert"],
-    };
+    /* the most messages shown at once (asked 2026-12-11): a new one pushes out the oldest */
+    const MAX_TOASTS = 3;
 
-    /** A message at the bottom right, colored and marked by what happened (opts.kind). */
+    /**
+     * A message at the bottom right, the same whatever happened: dark in a light theme and light in
+     * a dark one, like the selection bar. An error (opts.error) is announced at once and stays longer.
+     */
     function toast(text, opts) {
         opts = opts || {};
-        const kind = opts.kind || "info";
-        const [tone, symbol] = TOAST_KINDS[kind];
         const el = h(
             "div",
-            {
-                class: "toast " + tone,
-                role: kind === "error" ? "alert" : "status",
-            },
-            icon(symbol),
+            { class: "toast", role: opts.error ? "alert" : "status" },
             h("span", {}, text),
         );
         if (opts.action)
@@ -2097,8 +3723,16 @@
                 icon("x"),
             ),
         );
-        $("#toasts").append(el);
-        setTimeout(() => el.remove(), kind === "error" ? 12000 : 8000);
+        const box = $("#toasts");
+        box.append(el);
+        /* past MAX_TOASTS the oldest go, except one being used from the keyboard (its Undo focused) */
+        const extra = box.children.length - MAX_TOASTS;
+        if (extra > 0)
+            Array.from(box.children)
+                .filter((t) => !t.contains(document.activeElement))
+                .slice(0, extra)
+                .forEach((t) => t.remove());
+        setTimeout(() => el.remove(), opts.error ? 12000 : 8000);
     }
 
     /* --------------------------------------------------------------- wiring */
@@ -2113,16 +3747,26 @@
             });
             renderSelection();
             renderHelp();
+            if (changes.cardStyle) renderSiteAccess();
             if ($("#settingsDialog").open) {
-                renderSheetSettings();
+                renderThemes();
+                renderCardStyles();
                 renderDefaultStatus();
             }
             return;
         }
+        if (area === "session") {
+            /* jobs copied (or other text copied) in another Jobsave tab */
+            if (changes[COPIED_KEY])
+                state.copied = changes[COPIED_KEY].newValue || null;
+            return;
+        }
         if (area !== "local") return;
+        if (changes.cloudStatus && $("#settingsDialog").open) renderAccount();
+        if (changes[JT_SITE_ASK_KEY]) readSiteAccess().catch(() => {});
         if (changes[JT_FILES_KEY]) checkForUpdate().catch(() => {});
         if (changes[LAYOUT_KEY] && !state.dragging) {
-            /* columns moved or resized in another Job Tracker tab (our own saves match what we have) */
+            /* columns moved or resized in another Jobsave tab (our own saves match what we have) */
             const layout = readLayout(changes[LAYOUT_KEY].newValue);
             if (layoutText(layout) !== layoutText(state.layout)) {
                 state.layout = layout;
@@ -2130,23 +3774,41 @@
                 queueRender();
             }
         }
+        /* sheets added, renamed, deleted or chosen, in another tab or on another computer (our
+           own changes are already shown; they come back with only the time they were made) */
+        let moved = null;
+        if (changes[JT_SHEETS_KEY]) {
+            const next = jtSheetsFrom(changes[JT_SHEETS_KEY].newValue);
+            if (
+                jtSheetsText(next.list) !== jtSheetsText(state.sheets.list) ||
+                next.active !== state.sheets.active
+            ) {
+                moved = next.active !== state.sheets.active;
+                state.sheets = next;
+                /* "Delete sheet?" about a sheet deleted meanwhile */
+                if (state.sheetToDelete && !sheetById(state.sheetToDelete))
+                    $("#sheetDeleteDialog").close();
+            } else state.sheets.updatedAt = next.updatedAt;
+        }
         let touched = false;
         Object.keys(changes).forEach((key) => {
             if (key.indexOf(JT_PREFIX) !== 0) return;
             touched = true;
             const id = key.slice(JT_PREFIX.length);
-            const i = state.jobs.findIndex((j) => j.id === id);
+            const i = state.all.findIndex((j) => j.id === id);
             const next = changes[key].newValue;
             if (next) {
-                if (i >= 0) state.jobs[i] = next;
-                else state.jobs.push(next);
+                if (i >= 0) state.all[i] = next;
+                else state.all.push(next);
             } else if (i >= 0) {
-                state.jobs.splice(i, 1);
+                state.all.splice(i, 1);
                 state.selected.delete(id);
             }
         });
-        if (touched) {
-            state.jobs.sort(jtNewestFirst);
+        if (touched) state.all.sort(jtNewestFirst);
+        if (moved !== null) sheetsChanged(moved);
+        else if (touched) {
+            pickSheet();
             queueRender();
         }
     }
@@ -2160,8 +3822,25 @@
         $("#jobForm").addEventListener("submit", saveDialogJob);
         $("#search").addEventListener("input", (e) => {
             state.query = e.target.value;
+            state.page = 0;
             renderRows();
+            renderSelection();
         });
+        $("#pagePrev").addEventListener("click", () => turnPage(-1));
+        $("#pageNext").addEventListener("click", () => turnPage(1));
+        /* ticking rows by pressing and dragging over their checkboxes (startTickDrag) */
+        $("#rows").addEventListener("mousedown", startTickDrag);
+        $("#rows").addEventListener(
+            "click",
+            (e) => {
+                /* the press already ticked it: the click that follows mustn't untick it */
+                if (state.swallowTick && e.target.closest("td.c-sel")) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            },
+            true,
+        );
         $("#rows").addEventListener("click", (e) => {
             if (e.target.closest("a, input, select, textarea, button")) return;
             const td = e.target.closest("td.cell");
@@ -2174,7 +3853,12 @@
             startEdit(td);
         });
         $("#rows").addEventListener("keydown", onGridKey);
+        $("#rows").addEventListener("mousedown", onRowPress);
         $("#rows").addEventListener("contextmenu", onRowMenu);
+        /* copied jobs: Ctrl+V, or Paste in the menu where there's no row; copying other text forgets them */
+        $("main.page").addEventListener("contextmenu", onTableMenu);
+        document.addEventListener("paste", onPaste);
+        document.addEventListener("copy", forgetCopy);
         /* the status and row menus close when you press, scroll or resize anywhere else */
         const leaveStatusMenus = (e) => {
             const press =
@@ -2200,6 +3884,14 @@
                 closeDefaultStatusMenu();
             if (state.rowMenu && !state.rowMenu.menu.contains(e.target))
                 closeRowMenu();
+            /* a sheet's menu; pressing its own button closes it with that button's click */
+            const sheetMenu = state.sheetMenu;
+            if (
+                sheetMenu &&
+                !sheetMenu.menu.contains(e.target) &&
+                !(press && sheetMenu.more && sheetMenu.more.contains(e.target))
+            )
+                closeSheetMenu();
         };
         document.addEventListener("pointerdown", leaveStatusMenus, true);
         document.addEventListener("scroll", leaveStatusMenus, true);
@@ -2207,6 +3899,19 @@
             if (state.editing && state.editing.menu) commitEdit();
             closeDefaultStatusMenu();
             closeRowMenu();
+            closeSheetMenu();
+        });
+        /* the sheets, at the bottom left */
+        $("#sheetAdd").addEventListener("click", addSheet);
+        $("#sheetDeleteConfirm").addEventListener("click", deleteSheet);
+        $("#sheetDeleteDialog").addEventListener("close", () => {
+            state.sheetToDelete = null;
+        });
+        $("#sheetTabs").addEventListener("contextmenu", (e) => {
+            const tab = e.target.closest("[data-sheet]");
+            if (!tab || e.target.closest("input")) return;
+            e.preventDefault();
+            openSheetMenu(tab.dataset.sheet, e);
         });
 
         $("#statusBtn").addEventListener("click", () => {
@@ -2237,7 +3942,9 @@
             const n = jobsToExport().length;
             $("#exportNote").textContent = state.selected.size
                 ? "Exports the " + plural(n, "selected job") + "."
-                : "Exports the " + plural(n, "job") + " shown.";
+                : n > PAGE_SIZE
+                  ? "Exports all " + n + " jobs, on every page."
+                  : "Exports the " + plural(n, "job") + " shown.";
         });
         $("#exportMenu").addEventListener("click", (e) => {
             const b = e.target.closest("[data-export]");
@@ -2259,9 +3966,13 @@
             removeJobs(Array.from(state.selected)),
         );
         $("#selCopy").addEventListener("click", () => exportAs("copy"));
-        $("#selSheet").addEventListener("click", () =>
-            sendToSheet(Array.from(state.selected)),
+        $("#selFavorite").addEventListener("click", () =>
+            toggleFavorite(Array.from(state.selected)),
         );
+        $("#selRestore").addEventListener("click", () =>
+            restoreJobs(Array.from(state.selected)),
+        );
+        $("#selAll").addEventListener("click", selectWholeList);
         $("#selClear").addEventListener("click", clearSelection);
         document
             .querySelectorAll("dialog [data-close]")
@@ -2278,60 +3989,53 @@
             chrome.storage.sync.set({ autoOnApply: true }),
         );
         $("#settingsBtn").addEventListener("click", openSettings);
+        $("#settingsDialog .settings-nav").addEventListener("click", (e) => {
+            const b = e.target.closest("[data-pane]");
+            if (b) showSettingsPane(b.dataset.pane);
+        });
         $("#setAuto").addEventListener("change", () =>
             chrome.storage.sync.set({ autoOnApply: $("#setAuto").checked }),
         );
+        $("#setAllSites").addEventListener("change", onSiteSwitch);
+        $("#siteAllow").addEventListener("click", allowAllSites);
+        $("#siteNotNow").addEventListener("click", () =>
+            answerSiteAccess("no"),
+        );
+        /* granted or taken away elsewhere too (Chrome's page for the extension) */
+        const accessChanged = () => readSiteAccess().catch(() => {});
+        chrome.permissions.onAdded.addListener(accessChanged);
+        chrome.permissions.onRemoved.addListener(accessChanged);
+        $("#cardTest").addEventListener("click", testCard);
         $("#setStatus").addEventListener("click", toggleDefaultStatusMenu);
-        $("#settingsDialog").addEventListener("close", () =>
-            closeDefaultStatusMenu(),
-        );
-        $("#sheetForm").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            note($("#sheetMsg"), "loading", "Connecting…");
-            busy(true);
-            try {
-                await ask(
-                    { type: "sheet-connect", appUrl: $("#sheetUrl").value },
-                    $("#sheetMsg"),
-                );
-                state.settings = await jtSettings();
-                renderSheetSettings();
-                renderSelection();
-                note($("#sheetMsg"), "ok", "Connected.");
-            } catch (err) {
-                /* shown in #sheetMsg */
-            } finally {
-                busy(false);
-            }
+        $("#settingsDialog").addEventListener("close", () => {
+            closeDefaultStatusMenu();
+            /* the sample card from Test goes with Settings, and isn't there when it opens again */
+            const sample = $("#settingsDialog").querySelector(
+                "#job-tracker-extension-toast",
+            );
+            if (sample) sample.remove();
         });
-        $("#setSheetSync").addEventListener("change", () =>
-            ask({
-                type: "sheet-auto",
-                value: $("#setSheetSync").checked,
-            }).catch(() => {}),
-        );
-        $("#sheetDisconnect").addEventListener("click", () =>
-            ask({ type: "sheet-disconnect" })
-                .then(async () => {
-                    state.settings = await jtSettings();
-                    renderSheetSettings();
-                    renderSelection();
-                })
-                .catch(() => {}),
-        );
-        $("#sheetSendAll").addEventListener("click", () =>
-            sendToSheet(
-                state.jobs.map((j) => j.id),
-                $("#sheetMsg"),
-            ),
-        );
-
+        /* pressing outside Settings, "How to add jobs", "Add manually" or "Delete sheet?" (on the dimmed page) closes it */
+        [
+            "#settingsDialog",
+            "#helpDialog",
+            "#jobDialog",
+            "#sheetDeleteDialog",
+        ].forEach((id) => {
+            const dialog = $(id);
+            let pressedOutside = false;
+            dialog.addEventListener("mousedown", (e) => {
+                pressedOutside = e.target === dialog;
+            });
+            dialog.addEventListener("click", (e) => {
+                if (pressedOutside && e.target === dialog) dialog.close();
+                pressedOutside = false;
+            });
+        });
         chrome.storage.onChanged.addListener(onStorageChange);
         chrome.runtime.onMessage.addListener((msg) => {
-            if (msg && msg.type === "focus-job") {
-                state.pendingFocus = msg.id;
-                queueRender();
-            }
+            if (msg && msg.type === "focus-job") pointOut(msg.id);
+            if (msg && msg.type === "site-access") offerSiteAccess();
         });
     }
 
@@ -2344,13 +4048,36 @@
             (await chrome.storage.local.get(LAYOUT_KEY))[LAYOUT_KEY],
         );
         await jtMigrate(); /* before showing them: jobs saved by an older version */
-        state.jobs = await jtListJobs();
+        state.sheets = await jtSheets();
+        state.all = await jtListJobs();
+        state.copied =
+            (await chrome.storage.session.get(COPIED_KEY).catch(() => ({})))[
+                COPIED_KEY
+            ] || null;
+        pickSheet();
+        renderSheets();
         const focus = new URLSearchParams(location.search).get("focus");
-        if (focus) state.pendingFocus = focus;
         state.headStale = true;
-        render();
-        if (location.hash === "#settings") openSettings();
+        if (focus) pointOut(focus);
+        else render();
+        /* back from Google sign-in (signin.js): Settings > Account shows the result */
+        const signin = new URLSearchParams(location.search).get("signin");
+        if (location.hash === "#account") {
+            history.replaceState(null, "", location.pathname);
+            state.settingsPane = "account";
+            openSettings();
+            if (signin === "done")
+                toast("Signed in. Your jobs are saved to your account.");
+        } else if (location.hash === "#settings") openSettings();
+        renderTopLinks();
+        if (location.hash === "#site-access") {
+            history.replaceState(null, "", location.pathname + location.search);
+            offerSiteAccess();
+        } else readSiteAccess().catch(() => {});
         checkForUpdate().catch(() => {});
+        /* signed in: what changed on other computers comes down (it arrives as storage changes) */
+        if (cloudReady())
+            chrome.runtime.sendMessage({ type: "cloud-sync" }).catch(() => {});
     }
 
     init();

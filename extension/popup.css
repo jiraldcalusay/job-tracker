@@ -1,13 +1,36 @@
-/* Job Tracker extension: toolbar popup. Shared colors and controls are in base.css. */
+/* Jobsave extension: toolbar popup. Shared colors and controls are in base.css. */
 body { width: 340px; padding: 14px; background: var(--bg); }
-.pop-head { display: flex; align-items: center; gap: 9px; margin: 2px 2px 14px; }
-.pop-head h1 { font-size: 15px; font-weight: 600; }
+.pop-head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 14px; }
+.pop-head .wordmark { font-size: 20px; }
 .count { margin-left: auto; font-size: 12px; color: var(--text-2); padding: 2px 8px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .btn.big { height: 38px; font-size: 14px; }
 #addMsg { margin-top: 10px; }
 .card { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.row label { font-size: 13.5px; color: var(--text); cursor: pointer; }
+.row + .row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.row label { font-size: 13.5px; color: var(--text); cursor: pointer; white-space: nowrap; }
+/* "Save jobs to": Chrome's own dropdown, drawn like the Jobsave page's menus (an older Chrome shows its usual one).
+   popup.js gives it a button: the chosen name, cut short with an ellipsis, then a chevron. */
+.pick, .pick::picker(select) { appearance: base-select; }
+.pick {
+  min-width: 0; max-width: 190px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.pick > button { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
+.pick selectedcontent { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick .icon { color: var(--text-3); }
+.pick::picker-icon { display: none; }
+.pick:hover { background: var(--hover); }
+.pick:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+.pick::picker(select) {
+  margin-block: 4px; padding: 5px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+}
+.pick option { gap: 10px; padding: 6px 8px; border-radius: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.pick option:hover, .pick option:focus-visible { background: var(--subtle); outline: none; }
+.pick option:checked { background: none; font-weight: 500; }
+.pick option:checked:hover, .pick option:checked:focus-visible { background: var(--subtle); }
+.pick option::checkmark { order: 1; margin-left: auto; color: var(--text); }
 .row p { margin: 1px 0 0; font-size: 12px; color: var(--text-3); }
 .last { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .last-text { display: flex; flex-direction: column; min-width: 0; }

@@ -1,5 +1,5 @@
 /**
- * Job Tracker extension: export (CSV, Excel, rows to paste into Google Sheets) and CSV import.
+ * Jobsave extension: export (CSV, Excel, rows to paste into Google Sheets) and CSV import.
  * Pure functions; uses JT_FIELDS (store.js) and job.js helpers.
  */
 
@@ -9,11 +9,20 @@ function jtSafeText(v) {
   return /^[=+@\t\r]/.test(s) || /^-[^\d\s.]/.test(s) ? "'" + s : s;
 }
 
+/* the favorite mark: a column after the table's in CSV and Excel downloads, "Yes" on favorites */
+var JT_FAVORITE_COLUMN = { key: 'favorite', label: 'Favorite', type: 'flag' };
+
+/** A job's value in a column, as text. */
+function jtCellValue(job, f) {
+  if (f.type === 'flag') return job[f.key] ? 'Yes' : '';
+  return String(job[f.key] || '');
+}
+
 /** `fields` are the columns, in order (the page passes the table's); without it, the original sheet's. */
 function jtCsv(jobs, fields) {
   fields = fields || JT_FIELDS;
   var rows = [fields.map(function (f) { return f.label; })].concat(jobs.map(function (j) {
-    return fields.map(function (f) { return j[f.key] || ''; });
+    return fields.map(function (f) { return jtCellValue(j, f); });
   }));
   var cell = function (v) {
     var s = jtSafeText(v);
@@ -28,7 +37,7 @@ function jtRowsForSheets(jobs, fields) {
   fields = fields || JT_FIELDS;
   var headings = fields.map(function (f) { return f.label; }).join('\t');
   return [headings].concat(jobs.map(function (j) {
-    return fields.map(function (f) { return jtSafeText(j[f.key] || '').replace(/[\t\r\n]+/g, ' '); }).join('\t');
+    return fields.map(function (f) { return jtSafeText(jtCellValue(j, f)).replace(/[\t\r\n]+/g, ' '); }).join('\t');
   })).join('\n');
 }
 
@@ -100,6 +109,11 @@ function jtJobsFromCsv(text) {
   if (map.fieldCol.company === undefined && map.fieldCol.title === undefined) {
     return { jobs: [], error: 'Couldn’t find a Company or Job Title column in the first row of that file.' };
   }
+  /* a Favorite column (Download CSV writes one) marks favorites with Yes */
+  var favorite = -1;
+  rows[0].forEach(function (name, i) {
+    if (favorite < 0 && /^(favou?rites?|starred|pinned)$/.test(String(name).toLowerCase().replace(/[^a-z]/g, ''))) favorite = i;
+  });
   var jobs = rows.slice(1).map(function (r) {
     var job = {};
     Object.keys(map.fieldCol).forEach(function (f) {
@@ -108,9 +122,10 @@ function jtJobsFromCsv(text) {
     job.dateApplied = jtImportDate(job.dateApplied);
     job.interviewDate = jtImportDate(job.interviewDate);
     if (job.workSetup) job.workSetup = workSetup_(job.workSetup) || job.workSetup; /* "WFH" is Remote */
+    if (favorite >= 0 && /^(yes|y|true|1|x|★)$/i.test(String(r[favorite] || '').trim())) job.favorite = true;
     return job;
   }).filter(function (j) { return j.company || j.title || j.link; });
-  return { jobs: jobs, columns: Object.keys(map.fieldCol).length };
+  return { jobs: jobs, columns: Object.keys(map.fieldCol).length + (favorite >= 0 ? 1 : 0) };
 }
 
 /* -------------------------------------------------------------- Excel */
@@ -124,7 +139,7 @@ function jtXlsx(jobs, sheetName, fields) {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
   var col = function (i) { return String.fromCharCode(65 + i); };
-  var widths = { company: 32, title: 30, source: 12, link: 40, salary: 22, dateApplied: 13, status: 22, contactPerson: 20, contactEmail: 28, interviewDate: 14, notes: 40, workSetup: 13 };
+  var widths = { company: 32, title: 30, source: 12, link: 40, salary: 22, dateApplied: 13, status: 22, contactPerson: 20, contactEmail: 28, interviewDate: 14, notes: 40, workSetup: 13, favorite: 10 };
   var last = col(fields.length - 1);
   var rows = [];
   rows.push('<row r="1">' + fields.map(function (f, i) {
@@ -133,7 +148,7 @@ function jtXlsx(jobs, sheetName, fields) {
   jobs.forEach(function (job, n) {
     var r = n + 2;
     rows.push('<row r="' + r + '">' + fields.map(function (f, i) {
-      var v = String(job[f.key] || '');
+      var v = jtCellValue(job, f);
       var ref = col(i) + r;
       if (!v) return '';
       var serial = f.type === 'date' ? dateSerial_(isoDate_(v)) : null;

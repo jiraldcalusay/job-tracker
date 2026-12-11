@@ -3,15 +3,15 @@
     <head>
         <meta charset="utf-8" />
         <meta name="color-scheme" content="light dark" />
-        <title>Job Tracker</title>
+        <title>Jobsave</title>
         <link rel="icon" href="icons/icon32.png" />
         <link rel="stylesheet" href="base.css" />
         <link rel="stylesheet" href="popup.css" />
+        <script src="theme.js"></script>
     </head>
     <body>
         <header class="pop-head">
-            <span class="logo" aria-hidden="true"></span>
-            <h1>Job Tracker</h1>
+            <h1 class="wordmark" aria-label="Jobsave"><span class="wordmark-mark"></span><span class="wordmark-j">J</span>obsave</h1>
             <span class="count" id="count"></span>
         </header>
 
@@ -21,6 +21,11 @@
         <p id="addMsg" class="alert" hidden></p>
 
         <div class="card">
+            <!-- the sheet jobs go into: the one open on the Jobsave page -->
+            <div class="row">
+                <label for="sheetPick">Save jobs to</label>
+                <select id="sheetPick" class="pick"></select>
+            </div>
             <div class="row">
                 <div>
                     <label for="autoApply">Add jobs when I click Apply</label>
@@ -41,11 +46,11 @@
         </div>
 
         <button type="button" class="btn btn-secondary btn-block" id="openApp">
-            <span>Open Job Tracker</span><i data-icon="external"></i>
+            <span>Open Jobsave</span><i data-icon="external"></i>
         </button>
         <ul class="tips">
             <li>
-                <span>Right-click a job page &rarr; <b>Job Tracker</b></span>
+                <span>Right-click a job page &rarr; <b>Jobsave</b></span>
             </li>
             <li>
                 <span>Add the current job</span

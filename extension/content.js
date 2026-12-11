@@ -1,5 +1,5 @@
 /**
- * Job Tracker extension: content script on job sites.
+ * Jobsave extension: content script on job sites.
  *
  * When you click an Apply button, it reads the job from the page right away
  * (before the site moves on to its application form) and hands it to the
@@ -56,7 +56,7 @@ function jobTrackerOnClick(target) {
   var job = null;
   /* the button tells which job it is; if this frame can't show the job, the extension reads the
      page as the right-click menu does */
-  try { job = trackJobBookmarklet_('', applyButton); } catch (e) { /* job stays null */ }
+  try { job = trackJobBookmarklet_(applyButton); } catch (e) { /* job stays null */ }
   jobTrackerLastSent = Date.now();
   var msg = { type: 'apply-clicked', job: job };
   try { chrome.runtime.sendMessage(msg); } catch (e) { /* the extension was reloaded; this page needs a refresh */ }

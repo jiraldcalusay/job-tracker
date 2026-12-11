@@ -1,5 +1,5 @@
 node_modules/
-.clasprc.json
+dist/
 .env
 
 # private working notes, tests and local test captures

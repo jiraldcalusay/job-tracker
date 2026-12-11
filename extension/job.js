@@ -1,11 +1,9 @@
 /* Generated from src/Job.js by `npm run build:extension`. Edit that file, not this one. */
 /**
- * Job.js: pure helpers that turn raw job-page data into a clean sheet row.
+ * Job.js: pure helpers that turn raw job-page data into a clean job row.
  *
- * Nothing in this file calls an Apps Script service, so the local test suite
- * (npm test) runs this exact code. Apps Script shares one global scope across
- * files, so Code.js calls these directly. Names ending in "_" are private:
- * the page can't call them through google.script.run.
+ * Nothing in this file needs a browser or Node API, so the extension (service worker and pages)
+ * and the local test suite (npm test) run this exact code.
  */
 
 /* ------------------------------------------------------------------ sites */

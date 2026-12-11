@@ -1,4 +1,4 @@
-/* Job Tracker extension: shared fonts, colors and controls (Job Tracker page and popup). */
+/* Jobsave extension: shared fonts, colors and controls (Jobsave page and popup). */
 
 @font-face {
   font-family: "Geist";
@@ -16,10 +16,16 @@
 }
 
 :root {
-  color-scheme: light dark;
   --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
 
+/*
+ * Colors. theme.js sets data-mode (light or dark) on <html> from Settings > Theme; "System" follows
+ * the computer. The previews in Settings carry the same attribute, so each draws its own colors.
+ */
+:root, [data-mode="light"] {
+  color-scheme: light;
   --bg: #fafafa;
   --surface: #ffffff;
   --subtle: #f4f4f5;
@@ -34,7 +40,10 @@
   --primary: #171717;
   --primary-hover: #333333;
   --primary-text: #ffffff;
-  /* the theme color is blue */
+  --bar: #ffffff;  /* the top bars, the table's header and the footer */
+  --check: #171717; /* ticked checkboxes */
+  --check-border: #c4c4c4; /* and the empty ones */
+  /* Classic's color is blue */
   --brand: #2563eb;
   --brand-text: #ffffff;
   --ring: rgba(37, 99, 235, 0.22);
@@ -58,45 +67,49 @@
   --gray-bg: #f2f2f3; --gray-text: #565656; --gray-dot: #a3a3a3;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a0a0a;
-    --surface: #111111;
-    --subtle: #1b1b1b;
-    --head: #151515;
-    --hover: #171717;
-    --border: #242424;
-    --border-strong: #333333;
-    --text: #ededed;
-    --text-2: #a3a3a3;
-    --text-3: #737373;
-    --cell-text: #d4d4d4;
-    --primary: #ededed;
-    --primary-hover: #ffffff;
-    --primary-text: #0a0a0a;
-    --brand: #3b82f6;
-    --ring: rgba(96, 165, 250, 0.32);
-    --focus: #60a5fa;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-    --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.4);
-    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --surface: #111111;
+  --subtle: #1b1b1b;
+  --head: #151515;
+  --hover: #171717;
+  --border: #242424;
+  --border-strong: #333333;
+  --text: #ededed;
+  --text-2: #a3a3a3;
+  --text-3: #737373;
+  --cell-text: #d4d4d4;
+  --primary: #ededed;
+  --primary-hover: #ffffff;
+  --primary-text: #0a0a0a;
+  --bar: #111111;
+  --check: #ededed;
+  --check-border: #525252;
+  --brand: #3b82f6;
+  --ring: rgba(96, 165, 250, 0.32);
+  --focus: #60a5fa;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
 
-    --ok-bg: #0f1b33; --ok-text: #93c5fd; --ok-border: #1e3a66;
-    --warn-bg: #2a1f08; --warn-text: #f5c062; --warn-border: #4a3610;
-    --err-bg: #2c1111; --err-text: #ff8a80; --err-border: #4d1a1a;
+  --ok-bg: #0f1b33; --ok-text: #93c5fd; --ok-border: #1e3a66;
+  --warn-bg: #2a1f08; --warn-text: #f5c062; --warn-border: #4a3610;
+  --err-bg: #2c1111; --err-text: #ff8a80; --err-border: #4d1a1a;
 
-    --amber-bg: rgba(245, 165, 36, 0.13); --amber-text: #f5c062; --amber-dot: #f5a524;
-    --blue-bg: rgba(59, 130, 246, 0.15); --blue-text: #8ab4ff; --blue-dot: #3b82f6;
-    --violet-bg: rgba(139, 92, 246, 0.16); --violet-text: #c4b0ff; --violet-dot: #8b5cf6;
-    --pink-bg: rgba(236, 72, 153, 0.15); --pink-text: #f9a8d4; --pink-dot: #ec4899;
-    --cyan-bg: rgba(6, 182, 212, 0.14); --cyan-text: #67e8f9; --cyan-dot: #06b6d4;
-    --offer-bg: #15803d; --offer-text: #ffffff; --offer-dot: #bbf7d0; --offer-mark: #4ade80;
-    --red-bg: rgba(239, 68, 68, 0.15); --red-text: #ff8a80; --red-dot: #ef4444;
-    --gray-bg: rgba(255, 255, 255, 0.07); --gray-text: #b5b5b5; --gray-dot: #737373;
-  }
+  --amber-bg: rgba(245, 165, 36, 0.13); --amber-text: #f5c062; --amber-dot: #f5a524;
+  --blue-bg: rgba(59, 130, 246, 0.15); --blue-text: #8ab4ff; --blue-dot: #3b82f6;
+  --violet-bg: rgba(139, 92, 246, 0.16); --violet-text: #c4b0ff; --violet-dot: #8b5cf6;
+  --pink-bg: rgba(236, 72, 153, 0.15); --pink-text: #f9a8d4; --pink-dot: #ec4899;
+  --cyan-bg: rgba(6, 182, 212, 0.14); --cyan-text: #67e8f9; --cyan-dot: #06b6d4;
+  --offer-bg: #15803d; --offer-text: #ffffff; --offer-dot: #bbf7d0; --offer-mark: #4ade80;
+  --red-bg: rgba(239, 68, 68, 0.15); --red-text: #ff8a80; --red-dot: #ef4444;
+  --gray-bg: rgba(255, 255, 255, 0.07); --gray-text: #b5b5b5; --gray-dot: #737373;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* while switching light and dark (theme.js): no transitions, so colors change at once */
+[data-switching], [data-switching] *, [data-switching] *::before, [data-switching] *::after { transition: none !important; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
@@ -114,17 +127,35 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .icon { flex: none; display: block; }
 
 /* ----------------------------------------------------------------- logo */
-.logo {
-  width: 28px; height: 28px; background: var(--brand); display: block; flex: none;
-  -webkit-mask: url("icons/monogram.svg") center / contain no-repeat;
-  mask: url("icons/monogram.svg") center / contain no-repeat;
+/* Keepsake (src/Brand.js): the J is the mark and Geist Bold "obsave" follows it. Light mode has the
+   logo's colours on white, dark mode the ones it has on its own blue. */
+[data-mode="light"] { --logo: #2563eb; --wordmark: #2b3a6e; }
+[data-mode="dark"] { --logo: #bfd6ff; --wordmark: #eef2ff; }
+/* never highlighted when page text is selected (Ctrl+A, or a drag across the page) */
+.wordmark {
+  display: flex; align-items: baseline; margin: 0; white-space: nowrap; -webkit-user-select: none; user-select: none;
+  font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: -0.043em; font-kerning: none;
+  color: var(--wordmark, #2b3a6e);
+}
+.wordmark-mark, .tp-logo {
+  display: block; flex: none; background: var(--logo, #2563eb);
+  -webkit-mask: url("icons/mark.svg") center / contain no-repeat;
+  mask: url("icons/mark.svg") center / contain no-repeat;
+}
+/* The J's box: 39.6 by 60 grid units of 1.03/64 em. Flex puts its bottom on the baseline;
+   moving it down by the hook's 8.6 units puts the J's own baseline there. */
+.wordmark-mark { width: 0.6373em; height: 0.9656em; position: relative; top: 0.1384em; }
+/* the letter the mark stands for, so the page's text reads "Jobsave" (find in page, reading the page as text) */
+.wordmark-j {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
 /* -------------------------------------------------------------- buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent;
-  font-size: 13.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
+  font-size: 13.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; text-decoration: none; /* links styled as buttons too */
   /* no transition on buttons: while one fades, Chrome can redraw it a fraction of a pixel off, so it seems to move */
 }
 .btn .icon { width: 15px; height: 15px; }
@@ -169,7 +200,28 @@ input.switch:checked { background: var(--brand); }
 input.switch:checked::after { transform: translateX(14px); }
 input.switch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
 
-input[type="checkbox"]:not(.switch) { accent-color: var(--primary); width: 15px; height: 15px; margin: 0; cursor: pointer; }
+/* checkbox: drawn by the page, not the browser, so it stays crisp at any zoom. A thin-bordered
+   square; ticked, it fills with --check and shows a white (in dark mode, black) tick */
+input[type="checkbox"]:not(.switch) {
+  -webkit-appearance: none; appearance: none; flex: none; display: inline-grid; place-content: center;
+  width: 16px; height: 16px; margin: 0; border: 1px solid var(--check-border); border-radius: 4px;
+  background: var(--surface); cursor: pointer; transition: border-color 0.12s; /* ticks and clears at once */
+}
+input[type="checkbox"]:not(.switch)::before {
+  /* no fade: a fading mark would show as a tick for a moment when a dash goes away */
+  content: ""; width: 12px; height: 12px; background: var(--primary-text); transform: scale(0);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type="checkbox"]:not(.switch):indeterminate::before { /* some rows ticked: a dash */
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:not(.switch):is(:checked, :indeterminate) { background: var(--check); border-color: var(--check); }
+input[type="checkbox"]:not(.switch):is(:checked, :indeterminate)::before { transform: scale(1); }
+input[type="checkbox"]:not(.switch):not(:checked):not(:indeterminate):hover { border-color: var(--text-3); }
+input[type="checkbox"]:not(.switch):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+input[type="checkbox"]:not(.switch):disabled { opacity: 0.45; cursor: default; }
 
 /* ------------------------------------------------------- status badges */
 .pill {

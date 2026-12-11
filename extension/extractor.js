@@ -1,18 +1,14 @@
 /* Generated from src/Bookmarklet.js by `npm run build:extension`. Edit that file, not this one. */
 /**
- * Bookmarklet.js: the "Track job" button.
+ * Bookmarklet.js: the page reader.
  *
- * Apps Script never runs this function. doGet() sends its source to the page,
- * which turns it into a javascript: bookmark you drag to your bookmarks bar.
- * Clicked on a job posting, it reads the details from the page you already
- * have open (so JobStreet's and Indeed's Cloudflare bot checks don't matter)
- * and opens the Job Tracker window with them.
+ * Reads a job's details from the page you already have open (so JobStreet's and Indeed's
+ * Cloudflare bot checks don't matter) and returns them as raw fields; Job.js cleans them.
+ * The browser extension copies this file to extension/extractor.js (`npm run build:extension`)
+ * and runs it in the page (content.js on an Apply click, chrome.scripting for the right-click
+ * menu, popup button and shortcut).
  *
- * The browser extension runs the same function (copied to extension/extractor.js
- * by `npm run build:extension`) without an APP_URL, and gets the details back.
- *
- * Rules for this function: it must be fully self-contained (it is copied into
- * other sites' pages) and use only block comments (it travels inside a URL).
+ * Rule for this function: it must be fully self-contained (it is run inside other sites' pages).
  *
  * Where it looks, best first, per site:
  *  - JobStreet / JobsDB / SEEK: data-automation attributes (job-detail-title,
@@ -31,7 +27,7 @@
  * When none of these gives a salary, a labelled one in the job description is used
  * ("Salary:", "Salary range:", "Pay:", "Compensation:", ...; see payIn).
  */
-function trackJobBookmarklet_(APP_URL, clicked) {
+function trackJobBookmarklet_(clicked) {
   var d = document;
   var loc = window.location;
   var host = loc.hostname.toLowerCase().replace(/^www\./, '');
@@ -185,6 +181,23 @@ function trackJobBookmarklet_(APP_URL, clicked) {
       var k = t.lastIndexOf(' - ');
       fb.title = k > 0 ? t.slice(0, k) : t;
       if (k > 0) fb.location = t.slice(k + 3);
+    }
+    /* An address without the job's ID (the home page's "Jobs for you") can't tell one job from
+       another: take the ID from the clicked button, or the open job's own data-jk or link */
+    if (!/[?&]v?jk=[0-9a-f]{16}/i.test(loc.search)) {
+      var jkOf = function (el) {
+        var holder = el && el.closest('[data-jk]');
+        var link = el && (el.closest('a[href*="jk="]') || el.querySelector('a[href*="jk="]'));
+        var found = (holder && holder.getAttribute('data-jk')) || (link && (/[?&]v?jk=([0-9a-f]{16})/i.exec(link.getAttribute('href')) || [])[1]);
+        return /^[0-9a-f]{16}$/i.test(found || '') ? found : '';
+      };
+      var jk = jkOf(clicked) || jkOf(titleEl);
+      /* between the open job's title and its description: other jobs' cards are never there */
+      if (!jk && titleEl && descEl) {
+        var own = boxOf(titleEl, descEl, 5).querySelectorAll('a[href*="jk="], [data-jk]');
+        for (var o = 0; o < own.length && !jk; o++) if (follows(titleEl, own[o]) && follows(own[o], descEl)) jk = jkOf(own[o]);
+      }
+      if (jk) job.url = loc.protocol + '//' + loc.host + '/viewjob?jk=' + jk.toLowerCase();
     }
   } else if (/(^|\.)linkedin\.com$/.test(host)) {
     var visible = function (el) {
@@ -378,11 +391,5 @@ function trackJobBookmarklet_(APP_URL, clicked) {
     var v = job[key];
     if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete job[key];
   });
-  var payload = JSON.stringify(job);
-  if (payload.length > 6000) { delete job.posting; payload = JSON.stringify(job); }
-  /* called without an address (by the browser extension): just hand back what we read */
-  if (!APP_URL) return job;
-  var url = APP_URL + (APP_URL.indexOf('?') < 0 ? '?' : '&') + 'job=' + encodeURIComponent(payload);
-  var win = window.open(url, 'jobtracker', 'popup,width=560,height=860');
-  if (!win) window.alert('Job Tracker: your browser blocked the window. Allow pop-ups for this site, then click Track job again.');
+  return job;
 }

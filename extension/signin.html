@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Signing in · Jobsave</title>
+        <link rel="icon" href="icons/icon32.png" />
+        <link rel="stylesheet" href="base.css" />
+        <script src="theme.js"></script>
+        <style>
+            body { min-height: 100vh; display: grid; place-items: center; margin: 0; background: var(--bg); }
+            .signin { display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--text-2); }
+            .signin .wordmark { font-size: 28px; }
+        </style>
+    </head>
+    <!--
+        Where Google sends the Jobsave tab back after signing in (cloud.js, jtCloudSignIn).
+        Web-accessible to Google's and Supabase's sign-in pages only, so they can return here;
+        it does nothing but hand the answer to the background and go back to Jobsave.
+    -->
+    <body>
+        <main class="signin">
+            <p class="wordmark" role="img" aria-label="Jobsave"><span class="wordmark-mark"></span><span class="wordmark-j">J</span>obsave</p>
+            <p id="signinMsg">Signing in…</p>
+        </main>
+        <script src="signin.js"></script>
+    </body>
+</html>

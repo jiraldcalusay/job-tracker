@@ -1,0 +1,117 @@
+<!doctype html>
+<!-- The landing page's share image (docs/assets/og-image.png, 1200 x 630), drawn with the page's own styles.
+     Render it again with:  node design/og-image/render.mjs -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jobsave share image</title>
+<link rel="stylesheet" href="../../docs/styles.css">
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  .og { display: grid; grid-template-columns: 500px 560px; gap: 52px; align-items: center; height: 630px; padding: 0 40px 0 68px; }
+  .og .lead .wordmark { font-size: 30px; }
+  .og h1 { margin-top: 46px; font-size: 86px; line-height: 1; letter-spacing: -0.045em; }
+  .og .lead p { margin-top: 26px; color: var(--text-2); font-size: 25px; line-height: 1.42; }
+  .og .lead .free { margin-top: 28px; color: var(--text); font-size: 21px; font-weight: 500; }
+  .og .scene { gap: 14px; }
+  .og .mini .rows { height: calc(3 * var(--rh)); }
+  .og .mini .c-da { display: none !important; }
+  .og .mini .grid { --cols: minmax(0, 1.3fr) minmax(0, 0.8fr) 176px; }
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="j" viewBox="10 0 39.6 60"><path fill="currentColor" stroke="none" d="M33.5 7.28H47V23L40.25 18.4 33.5 23ZM33.5 27H47V41.7C47 53.6 39.9 60 28.1 60C20.9 60 15 57.3 11.2 51.8L20.3 44.6C22.4 47.4 24.8 48.7 28 48.7C31.7 48.7 33.5 46.5 33.5 42.2Z"/></symbol>
+  <symbol id="j-tile" viewBox="-14.83 -10.29 87.87 87.87"><path fill="currentColor" stroke="none" d="M33.5 7.28H47V23L40.25 18.4 33.5 23ZM33.5 27H47V41.7C47 53.6 39.9 60 28.1 60C20.9 60 15 57.3 11.2 51.8L20.3 44.6C22.4 47.4 24.8 48.7 28 48.7C31.7 48.7 33.5 46.5 33.5 42.2Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.35-4.35"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></symbol>
+  <symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect x="2" y="6" width="20" height="14" rx="2"/></symbol>
+  <symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/></symbol>
+</svg>
+
+<div class="og">
+  <div class="lead">
+    <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
+    <h1>Click Apply.<br>It’s saved.</h1>
+    <p>Every job you apply to on JobStreet, Indeed, LinkedIn and company career sites, saved to your list automatically.</p>
+    <p class="free">Free for Chrome and Edge</p>
+  </div>
+
+  <div class="scene">
+    <div class="win posting">
+      <div class="win-bar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="address"><svg class="i"><use href="#i-lock"/></svg>jobs.example.com/ai-engineer</span>
+      </div>
+      <div class="post">
+        <div class="post-head">
+          <span class="post-logo">N</span>
+          <div>
+            <div class="post-title">AI Engineer</div>
+            <div class="post-co">Northwind Analytics · Makati City</div>
+          </div>
+        </div>
+        <div class="post-chips"><span>₱90,000 – ₱120,000</span><span>Hybrid</span><span>Full-time</span></div>
+        <div class="post-apply">
+          <span class="apply">Apply now</span>
+          <span class="pointer"><svg viewBox="0 0 20 24" width="20" height="24"><path d="M2 1.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6.2z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+        </div>
+        <div class="post-desc">
+          <b>About the role</b>
+          <p>Join our product team to build and ship machine learning features.</p>
+          <i class="bar w90"></i><i class="bar w75"></i><i class="bar w60"></i>
+        </div>
+        <div class="jcard-wrap">
+          <div class="jcard">
+            <div class="jc-head">
+              <span class="jc-tile"><svg><use href="#j-tile"/></svg></span>
+              <div class="jc-titles">
+                <div class="jc-heading">Added to Jobsave</div>
+                <div class="jc-where"><span>Sheet:</span><span>Local</span></div>
+              </div>
+              <span class="jc-close"><svg class="i"><use href="#i-x"/></svg></span>
+            </div>
+            <div class="jc-job">
+              <span class="badge" style="--hue:35">NA</span>
+              <div class="jc-what"><div class="jc-title">AI Engineer</div><div class="jc-meta">Northwind Analytics</div></div>
+            </div>
+            <div class="jc-actions"><span class="jc-btn">Undo</span><span class="jc-btn primary">Open Jobsave</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="win app mini">
+      <div class="grid">
+        <div class="gh">
+          <span class="c-co"><svg class="i"><use href="#i-building"/></svg>Company</span>
+          <span class="c-ti"><svg class="i"><use href="#i-briefcase"/></svg>Job Title</span>
+          <span class="c-st"><svg class="i"><use href="#i-status"/></svg>Status</span>
+        </div>
+        <div class="rows">
+          <div class="rows-move">
+            <div class="r new">
+              <span class="c-co"><b class="badge" style="--hue:35">NA</b>Northwind Analytics</span>
+              <span class="c-ti">AI Engineer</span>
+              <span class="c-st"><span class="pill tone-amber">Waiting for response</span></span>
+            </div>
+            <div class="r">
+              <span class="c-co"><b class="badge" style="--hue:239">G</b>Globex</span>
+              <span class="c-ti">Data Engineer</span>
+              <span class="c-st"><span class="pill tone-amber">Waiting for response</span></span>
+            </div>
+            <div class="r">
+              <span class="c-co"><b class="badge" style="--hue:278">I</b>Initech</span>
+              <span class="c-ti">QA Lead</span>
+              <span class="c-st"><span class="pill tone-cyan">Applied</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

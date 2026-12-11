@@ -1,31 +1,19 @@
 /*
- * Job Tracker's JT monogram. The SVG and toolbar PNGs share this geometry.
- * Coordinates use a 32px square; the J and T have a shared rounded top bar.
+ * Jobsave's logo, Keepsake in blue: a J whose dot is a bookmark as wide as its stem. One path on a 64 grid.
+ * In the logo the J is the name's first letter and Geist Bold "obsave" follows it: 1.03/64 em per grid unit,
+ * the baseline at y = 51.4, the J's box from x = 10 to 49.6 (the name starts where it ends).
  */
 var JT_BRAND = {
-  viewBox: '0 0 32 32',
-  color: '#2563eb',
-  rgb: [37, 99, 235],
-  path: 'M10 4H29a3 3 0 0 1 0 6h-4v13a3 3 0 0 1-3 3h-3V10h-2v9a8.5 8.5 0 0 1-17 0a3 3 0 0 1 6 0a2.5 2.5 0 0 0 5 0V10h-1a3 3 0 0 1 0-6Z',
-
-  /* Exact filled areas of the SVG path, used for antialiased PNG output. */
-  contains: function (x, y) {
-    function rect(left, top, right, bottom) {
-      return x >= left && x <= right && y >= top && y <= bottom;
-    }
-    function circle(cx, cy, radius) {
-      return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius;
-    }
-    /* Shared capsule, J stem and rounded left terminal. */
-    if (rect(10, 4, 29, 10) || circle(10, 7, 3) || circle(29, 7, 3) ||
-        rect(11, 10, 17, 19) || circle(3, 19, 3)) return true;
-    /* J's lower semicircular hook, with generous negative space. */
-    if (y >= 19 && circle(8.5, 19, 8.5) && !circle(8.5, 19, 2.5)) return true;
-    /* T stem with its rounded lower-right corner. */
-    return rect(19, 10, 25, 23) || rect(19, 23, 22, 26) ||
-      (x >= 22 && y >= 23 && circle(22, 23, 3));
-  }
+  viewBox: '0 0 64 64',
+  path: 'M33.5 7.28H47V23L40.25 18.4 33.5 23ZM33.5 27H47V41.7C47 53.6 39.9 60 28.1 60C20.9 60 15 57.3 11.2 51.8L20.3 44.6C22.4 47.4 24.8 48.7 28 48.7C31.7 48.7 33.5 46.5 33.5 42.2Z',
+  box: [10, 0, 39.6, 60], // the J's box in the logo: x, y, width, height; the hook hangs 8.6 below the baseline
+  ink: [11.2, 7.28, 35.8, 52.72], // the J itself, for centring it in icons
+  color: '#2563EB', // the J on white, and the toolbar icon
+  word: '#2B3A6E', // the rest of the name on white
+  tile: '#253FAD', // the app icon's square
+  onTile: '#BFD6FF', // the J on that blue, and on dark backgrounds
+  wordOnTile: '#EEF2FF', // the name on that blue, and on dark backgrounds
 };
 
-/* Safe to load alongside the Apps Script sources; Node uses this in the build. */
+/* Node reads this in the build (scripts/build-extension.mjs). */
 if (typeof module !== 'undefined' && module.exports) module.exports = JT_BRAND;
