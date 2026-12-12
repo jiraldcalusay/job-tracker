@@ -97,6 +97,30 @@ body { display: flex; flex-direction: column; min-height: 100%; background: var(
 .pill.menu-none::before { background: none; box-shadow: inset 0 0 0 1px var(--gray-dot); }
 .menu-float .menu-blank { color: var(--text-3); }
 
+/* a date cell's calendar (openDatePicker in app.js): the status menu's box, hover and corners */
+.dp-head { display: flex; align-items: center; gap: 2px; padding: 0 0 4px 10px; } /* the month lines up with Today */
+.dp-title { flex: 1; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--text); }
+.date-picker .dp-nav { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--text-3); }
+.date-picker .dp-nav:hover, .date-picker .dp-nav:focus-visible { color: var(--text); }
+.date-picker .dp-nav .icon { width: 16px; height: 16px; color: inherit; }
+.dp-grid { border-collapse: separate; border-spacing: 2px; margin: -2px; }
+.dp-grid th { height: 26px; padding: 0; font-size: 12px; font-weight: 400; color: var(--text-3); text-align: center; }
+.dp-grid td { padding: 0; }
+.date-picker .dp-day {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  font-size: 13px; font-variant-numeric: tabular-nums; text-align: center;
+}
+.date-picker .dp-day.out { color: var(--text-3); } /* the days before and after the month */
+.date-picker .dp-day[aria-current="date"] { color: var(--brand); font-weight: 600; }
+/* the date: filled like the selection bar and ticked checkboxes */
+.date-picker .dp-day.on { background: var(--primary); color: var(--primary-text); font-weight: 500; }
+.date-picker .dp-day.on:hover { background: var(--primary-hover); }
+.date-picker .dp-day.on:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+.dp-foot { display: flex; justify-content: space-between; gap: 4px; }
+/* whole pixels in all (lines of text set, not "normal"), so above a cell its text stays sharp too */
+.date-picker .dp-foot button { width: auto; padding: 7px 10px; line-height: 18px; }
+.date-picker .dp-clear { color: var(--text-2); }
+
 /* right-click on a row: at the pointer (app.js places it), above the selection bar */
 .menu.row-menu { position: fixed; right: auto; z-index: 45; min-width: 180px; outline: none; }
 .menu button.danger, .menu button.danger .icon { color: var(--red-text); }
@@ -144,6 +168,17 @@ table.grid.compact { --row: 34px; }
 .grid:not(.ends) th:last-child, .grid:not(.ends) td:last-child { border-right: 0; }
 table.grid.ends { min-width: 0; }
 .grid tbody tr { cursor: pointer; }
+/* a job added since you last looked (app.js, isFresh): light blue, with a blue edge by its checkbox.
+   When the pointer moves over it, it fades to an ordinary row (.unfresh); before the rule below, so a
+   ticked row is still gray */
+.grid { --fresh: color-mix(in srgb, var(--brand) 7%, var(--surface)); }
+[data-mode="dark"] .grid { --fresh: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
+.grid tbody tr.fresh td { background: var(--fresh); }
+.grid tbody tr.fresh td.c-sel { box-shadow: inset 3px 0 0 var(--brand); }
+.grid tbody tr.unfresh td { animation: unfresh 0.6s ease-out; }
+.grid tbody tr.unfresh td.c-sel { animation-name: unfresh-edge; }
+@keyframes unfresh { from { background: var(--fresh); } }
+@keyframes unfresh-edge { from { background: var(--fresh); box-shadow: inset 3px 0 0 var(--brand); } }
 .grid tbody tr:hover td, .grid tbody tr.selected td, .grid tbody tr.context td { background: var(--hover); } /* selected rows are the same gray */
 
 /* only the checkboxes stay put when scrolling sideways */
@@ -363,6 +398,9 @@ body:has(.selection:not([hidden])) .toast { max-width: min(640px, calc(50vw - va
 }
 @keyframes rise { from { transform: translate(var(--tx, 0), 8px); opacity: 0; } }
 .selection { --tx: -50%; }
+/* going (app.js, dropToast): a short fade, sinking a little, and no longer clickable */
+.toast.leaving { animation: sink 0.2s ease-in forwards; pointer-events: none; }
+@keyframes sink { to { transform: translateY(4px); opacity: 0; } }
 
 /* -------------------------------------------------------------- dialogs */
 dialog {
@@ -454,9 +492,15 @@ dialog.settings-dialog[open] { display: flex; flex-direction: column; }
 .tp-line { flex: none; height: 4px; width: 75%; border-radius: 2px; background: var(--text-2); opacity: 0.55; }
 .tp-line.short { width: 45%; background: var(--text-3); }
 .tp-chip { flex: none; width: 26px; height: 7px; border-radius: 4px; background: var(--brand); }
-/* "Status for new jobs": a button showing the label, opening the same menu as the table's */
-.setting .select-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 220px; flex: none; padding: 0 10px 0 11px; text-align: left; cursor: pointer; }
+/* "Status for new jobs", and Add manually's status, Work Setup and dates: a box showing the value,
+   opening the table's menu or calendar under it (openPicker in app.js) */
+.select-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 11px; text-align: left; cursor: pointer; }
+.setting .select-btn { width: 220px; flex: none; }
 .select-btn:focus-visible, .select-btn[aria-expanded="true"] { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+.select-value { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+.select-value .pill { min-width: 0; }
+.select-value .pill > span { overflow: hidden; text-overflow: ellipsis; }
+.select-value .menu-blank { color: var(--text-3); }
 .desc { margin: 0 0 10px; font-size: 13px; color: var(--text-2); }
 /* Settings > Confirmation card: Card style and Card appearance are each a row of buttons */
 .setting .segmented { flex: none; }

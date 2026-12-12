@@ -29,6 +29,9 @@
     const TRASH = Object.freeze({ trash: true });
     /* the table shows the jobs a page at a time */
     const PAGE_SIZE = 50;
+    /* jobs added since you last looked are highlighted (isFresh). chrome.storage.local, this browser
+       only: { at, ids }: jobs made after `at` are new, and so are `ids`, made before it but not seen yet */
+    const FRESH_KEY = "freshJobs";
     /* the table's layout: column order, widths, hidden columns and row height */
     const defaultLayout = () => ({
         order: DEFAULT_ORDER.slice(),
@@ -52,6 +55,13 @@
         status: null,
         sort: { key: "", dir: 0 },
         page: 0 /* which page of PAGE_SIZE jobs shows, from 0 */,
+        fresh: {
+            at: Date.now() /* jobs made after this are new (FRESH_KEY)... */,
+            keep: new Set() /* ...and these, made before it but not on screen yet */,
+            seen: new Set() /* new ones the pointer has moved over since */,
+            shown: new Set() /* new ones on screen since: no longer new once you move on */,
+            copying: false /* a sheet being duplicated: its copies aren't new jobs */,
+        },
         selected: new Set(),
         ticking:
             null /* checkboxes being ticked by dragging across rows (startTickDrag) */,
@@ -133,6 +143,29 @@
         year: "numeric",
         timeZone: "UTC",
     });
+    /* the date picker's month ("December 2026") and each day's name for screen readers */
+    const MONTH_TITLE = new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+    });
+    const DAY_NAME = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+    });
+    const WEEKDAYS = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    const DAY_MS = 86400000;
 
     function h(tag, attrs, ...kids) {
         const node = document.createElement(tag);
@@ -278,6 +311,7 @@
     }
 
     function goToPage(page) {
+        moveOn();
         state.page = page;
         renderRows();
         renderSelection();
@@ -285,6 +319,75 @@
             window.scrollX,
             0,
         ); /* the new page from its first row */
+    }
+
+    /* ------------------------------------------------------------ new jobs */
+
+    /*
+     * A job added since you last looked is highlighted (asked 2026-12-12) until the pointer moves
+     * over it, or you move to another sheet, page or filter, or away from the page, having had it
+     * on screen. One you haven't had on screen yet (on another page, say) stays new.
+     */
+    const isFresh = (job) =>
+        !job.trashedAt &&
+        !state.fresh.seen.has(job.id) &&
+        (state.fresh.keep.has(job.id) ||
+            Date.parse(job.createdAt) > state.fresh.at);
+
+    /** The new jobs in the table count as seen once you move on, if the page is showing. */
+    function noteShown() {
+        if (document.visibilityState !== "visible") return;
+        $("#rows")
+            .querySelectorAll("tr.fresh")
+            .forEach((tr) => state.fresh.shown.add(tr.dataset.id));
+    }
+
+    /**
+     * Another sheet, page or filter, or away from the page: the new jobs that were on screen are new
+     * no longer; the others stay new, here and when the page next opens.
+     */
+    function moveOn() {
+        const f = state.fresh;
+        const keep = state.all
+            .filter((j) => isFresh(j) && !f.shown.has(j.id))
+            .map((j) => j.id);
+        f.at = Date.now();
+        f.keep = new Set(keep);
+        f.seen.clear();
+        f.shown.clear();
+        chrome.storage.local
+            .set({ [FRESH_KEY]: { at: f.at, ids: keep } })
+            .catch(() => {});
+    }
+
+    /** The pointer moved over a new job, or the keyboard reached it: it fades to an ordinary row. */
+    function seeFresh(e) {
+        const tr = e.target.closest && e.target.closest("#rows tr.fresh");
+        if (!tr) return;
+        state.fresh.seen.add(tr.dataset.id);
+        tr.classList.replace("fresh", "unfresh");
+    }
+
+    /** Leaving the page (another tab or window) is moving on; coming back puts the new ones on screen. */
+    function onVisibility() {
+        if (document.visibilityState === "visible") noteShown();
+        else {
+            moveOn();
+            queueRender(); /* nothing to fade while hidden */
+        }
+    }
+
+    async function readFresh() {
+        const saved = (await chrome.storage.local.get(FRESH_KEY))[FRESH_KEY];
+        /* the first time, none of the jobs saved so far is new */
+        if (!saved || !Number.isFinite(saved.at)) {
+            chrome.storage.local
+                .set({ [FRESH_KEY]: { at: state.fresh.at, ids: [] } })
+                .catch(() => {});
+            return;
+        }
+        state.fresh.at = Math.min(saved.at, Date.now());
+        state.fresh.keep = new Set(Array.isArray(saved.ids) ? saved.ids : []);
     }
 
     /* --------------------------------------------------------------- layout */
@@ -564,6 +667,7 @@
     }
 
     function chooseStatus(value) {
+        if (value !== state.status) moveOn();
         /* ticked jobs stay ticked between statuses, but not into or out of the trash */
         if ((value === TRASH) !== inTrashView()) state.selected.clear();
         state.status = value;
@@ -732,6 +836,7 @@
         const page = pageOf(list);
         $("#rows").replaceChildren(...page.map((job) => rowFor(job, cols)));
         restoreFocus(focus);
+        noteShown();
         const empty = $("#empty");
         const trash = inTrashView();
         const live = liveJobs().length;
@@ -960,7 +1065,13 @@
             "tr",
             {
                 "data-id": job.id,
-                class: state.selected.has(job.id) ? "selected" : null,
+                class:
+                    [
+                        state.selected.has(job.id) ? "selected" : "",
+                        isFresh(job) ? "fresh" : "",
+                    ]
+                        .filter(Boolean)
+                        .join(" ") || null,
             },
             h("td", { class: "c-sel" }, tickArea(box)),
             ...cols.map((f) =>
@@ -1377,6 +1488,10 @@
             openChoiceMenu(td, job, f);
             return;
         }
+        if (f.type === "date") {
+            openDatePicker(td, job, f);
+            return;
+        }
         let editor;
         if (f.type === "long") {
             editor = h("textarea", {
@@ -1386,14 +1501,13 @@
         } else {
             editor = h("input", {
                 class: "editor",
-                type: f.type === "date" ? "date" : "text",
+                type: "text",
                 "aria-label": f.label,
                 spellcheck:
                     f.type === "link" || f.type === "email" ? "false" : null,
             });
         }
-        editor.value =
-            typed != null && f.type !== "date" ? typed : job[f.key] || "";
+        editor.value = typed != null ? typed : job[f.key] || "";
         td.classList.add("editing");
         state.editing = { td, id, f, editor, original: job[f.key] || "" };
         if (f.type === "long") state.editing.close = floatOver(editor, td);
@@ -1403,8 +1517,7 @@
             if (state.editing && state.editing.editor === editor) commitEdit();
         });
         editor.focus();
-        if (typed == null && editor.select && f.type !== "date")
-            editor.select();
+        if (typed == null && editor.select) editor.select();
     }
 
     /**
@@ -1555,15 +1668,285 @@
         focusChoice(menu);
     }
 
+    /* days in the date picker are UTC midnights, so stepping by a day never meets a daylight-saving change */
+    const dayOf = (iso) => {
+        const [y, m, d] = iso.split("-").map(Number);
+        return Date.UTC(y, m - 1, d);
+    };
+    const isoOf = (t) => new Date(t).toISOString().slice(0, 10);
+    /** The same day n months on, or that month's last day when it is shorter (Jan 31 + 1 = Feb 28). */
+    function addMonths(t, n) {
+        const d = new Date(t);
+        const y = d.getUTCFullYear();
+        const m = d.getUTCMonth() + n;
+        const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        return Date.UTC(y, m, Math.min(d.getUTCDate(), last));
+    }
+
+    let calendars = 0; /* each calendar's month heading gets its own id */
+
+    /**
+     * A calendar to pick a date from (asked 2026-12-12: the table's date cells, then Add manually's),
+     * drawn like the status menu: the month of `value` (or of today), weeks from Sunday like the
+     * table's US dates, the date filled, today in blue. A day or Today gives pick() its "yyyy-mm-dd",
+     * Clear gives it "". From the keyboard: arrows go a day or a week, Home and End to the week's
+     * ends, Page Up and Page Down a month (with Shift a year), Enter or Space picks, Esc calls
+     * escape(), and Tab goes round its buttons. Returns it, and how to put the keyboard on its day.
+     */
+    function datePicker(label, value, { pick, escape }) {
+        const chosen = isoDate_(
+            value,
+        ); /* "" when blank, or an imported date it can't read */
+        const now = dayOf(today());
+        let focus = chosen ? dayOf(chosen) : now; /* the day the keyboard is on: its month shows */
+        const titleId = "dpTitle" + ++calendars;
+        const title = h("div", {
+            class: "dp-title",
+            id: titleId,
+            "aria-live": "polite",
+        });
+        const step = (months, label, name) =>
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "dp-nav",
+                    "aria-label": label,
+                    title: label,
+                    onclick: () => {
+                        focus = addMonths(focus, months);
+                        draw();
+                    },
+                },
+                icon(name),
+            );
+        const prev = step(-1, "Previous month", "chevronLeft");
+        const next = step(1, "Next month", "chevronRight");
+        const days = h("tbody");
+        const todayBtn = h(
+            "button",
+            { type: "button", onclick: () => pick(today()) },
+            "Today",
+        );
+        const clear = h(
+            "button",
+            {
+                type: "button",
+                class: "dp-clear",
+                "aria-disabled": value ? null : "true",
+                onclick: () => {
+                    if (value) pick("");
+                },
+            },
+            "Clear",
+        );
+        const picker = h(
+            "div",
+            {
+                class: "menu menu-float date-picker",
+                role: "dialog",
+                tabindex: "-1" /* a press on its blank parts keeps the keyboard in it */,
+                "aria-label": label,
+                onkeydown: onKey,
+            },
+            h("div", { class: "dp-head" }, title, prev, next),
+            h(
+                "table",
+                {
+                    class: "dp-grid",
+                    role: "grid",
+                    "aria-labelledby": titleId,
+                },
+                h(
+                    "thead",
+                    {},
+                    h(
+                        "tr",
+                        {},
+                        ...WEEKDAYS.map((name) =>
+                            h(
+                                "th",
+                                { scope: "col", abbr: name },
+                                name.slice(0, 2),
+                            ),
+                        ),
+                    ),
+                ),
+                days,
+            ),
+            h("div", { class: "menu-sep", role: "separator" }),
+            h("div", { class: "dp-foot" }, todayBtn, clear),
+        );
+
+        /* six weeks from the Sunday on or before the 1st, so the calendar keeps its size */
+        function draw() {
+            const d = new Date(focus);
+            const month = d.getUTCMonth();
+            const first = Date.UTC(d.getUTCFullYear(), month, 1);
+            const start = first - new Date(first).getUTCDay() * DAY_MS;
+            const name = MONTH_TITLE.format(first);
+            if (title.textContent !== name) title.textContent = name;
+            const weeks = [];
+            for (let w = 0; w < 6; w++) {
+                const cells = [];
+                for (let i = 0; i < 7; i++) {
+                    const t = start + (w * 7 + i) * DAY_MS;
+                    const iso = isoOf(t);
+                    const on = iso === chosen;
+                    const out = new Date(t).getUTCMonth() !== month;
+                    cells.push(
+                        h(
+                            "td",
+                            { "aria-selected": on ? "true" : null },
+                            h(
+                                "button",
+                                {
+                                    type: "button",
+                                    class:
+                                        "dp-day" +
+                                        (out ? " out" : "") +
+                                        (on ? " on" : ""),
+                                    tabindex: t === focus ? "0" : "-1",
+                                    "aria-label": DAY_NAME.format(t),
+                                    "aria-current": t === now ? "date" : null,
+                                    "data-date": iso,
+                                    onclick: () => pick(iso),
+                                },
+                                String(new Date(t).getUTCDate()),
+                            ),
+                        ),
+                    );
+                }
+                weeks.push(h("tr", {}, ...cells));
+            }
+            days.replaceChildren(...weeks);
+        }
+        const focusDay = () =>
+            days.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+
+        function onKey(e) {
+            if (e.key === "Escape") {
+                e.preventDefault(); /* in Add manually, not the dialog's Esc too */
+                e.stopPropagation();
+                escape();
+                return;
+            }
+            if (e.key === "Tab") {
+                /* round its own buttons, like a dialog: the day you're on, Today, Clear, then the month's arrows */
+                e.preventDefault();
+                const stops = [
+                    prev,
+                    next,
+                    days.querySelector('[tabindex="0"]'),
+                    todayBtn,
+                    clear,
+                ].filter((b) => !b.hasAttribute("aria-disabled"));
+                const i = stops.indexOf(document.activeElement);
+                stops[
+                    (i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length
+                ].focus();
+                return;
+            }
+            if (!e.target.classList.contains("dp-day")) return;
+            const weekday = new Date(focus).getUTCDay();
+            const to = {
+                ArrowLeft: () => focus - DAY_MS,
+                ArrowRight: () => focus + DAY_MS,
+                ArrowUp: () => focus - 7 * DAY_MS,
+                ArrowDown: () => focus + 7 * DAY_MS,
+                Home: () => focus - weekday * DAY_MS,
+                End: () => focus + (6 - weekday) * DAY_MS,
+                PageUp: () => addMonths(focus, e.shiftKey ? -12 : -1),
+                PageDown: () => addMonths(focus, e.shiftKey ? 12 : 1),
+            }[e.key];
+            if (to) {
+                e.preventDefault();
+                e.stopPropagation();
+                focus = to();
+                draw();
+                focusDay();
+            } else if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                pick(e.target.dataset.date);
+            }
+        }
+
+        draw();
+        return { picker, focusDay };
+    }
+
+    /**
+     * A date cell's calendar, opened under the cell at once. Like the status menu it counts as
+     * editing the cell: the list waits to redraw until it closes, and `value` is what gets saved.
+     */
+    function openDatePicker(td, job, f) {
+        const original = job[f.key] || "";
+        const { picker, focusDay } = datePicker(
+            f.label + " of " + describe(job),
+            original,
+            {
+                pick: (value) => {
+                    picker.value = value;
+                    commitEdit();
+                    td.focus();
+                },
+                escape: cancelEdit,
+            },
+        );
+        picker.value = original;
+        document.body.append(picker);
+        td.classList.add("menu-open");
+        state.editing = {
+            td,
+            id: job.id,
+            f,
+            editor: picker,
+            menu: picker,
+            original,
+            close: () => {
+                picker.remove();
+                td.classList.remove("menu-open");
+            },
+        };
+        placeMenu(picker, td, 0); /* its own width: a widened column doesn't stretch the calendar */
+        focusDay();
+    }
+
+    /**
+     * A menu or calendar under a button that looks like a box (Settings' Status for new jobs, Add
+     * manually's status, Work Setup and dates). In a dialog it goes inside it: an open dialog covers
+     * everything outside. One at a time; pressing elsewhere, scrolling or resizing closes it (wire).
+     */
+    function openPicker(button, menu, width) {
+        closePicker();
+        (button.closest("dialog") || document.body).append(menu);
+        placeMenu(menu, button, width);
+        state.picker = { menu, button };
+        button.setAttribute("aria-expanded", "true");
+    }
+
+    function closePicker(focusButton) {
+        const open = state.picker;
+        if (!open) return;
+        state.picker = null;
+        open.menu.remove();
+        open.button.setAttribute("aria-expanded", "false");
+        if (focusButton) open.button.focus();
+    }
+
+    /** The button's own menu is open: pressing it again closes it. */
+    const pickerOf = (button) => state.picker && state.picker.button === button;
+
     /** Settings > Status for new jobs: the same menu under its button, with plain labels. */
     function toggleDefaultStatusMenu() {
-        if (state.picker) {
-            closeDefaultStatusMenu();
+        const button = $("#setStatus");
+        if (pickerOf(button)) {
+            closePicker();
             return;
         }
-        const button = $("#setStatus");
-        const back = () => closeDefaultStatusMenu(true);
-        const { menu } = choiceMenu(
+        const back = () => closePicker(true);
+        const { menu, item } = choiceMenu(
             "Status for new jobs",
             state.settings.defaultStatus,
             (value) => {
@@ -1575,24 +1958,17 @@
             { escape: back, tab: back },
             (s) => h("span", {}, s),
         );
-        /* inside the dialog: an open dialog covers everything outside it */
-        $("#settingsDialog").append(menu);
-        placeMenu(menu, button, button.offsetWidth);
-        state.picker = menu;
-        button.setAttribute("aria-expanded", "true");
+        menu.append(
+            h("div", { class: "menu-sep", role: "separator" }),
+            item("", h("span", {}, "No status")),
+        );
+        openPicker(button, menu, button.offsetWidth);
         focusChoice(menu);
     }
 
-    function closeDefaultStatusMenu(focusButton) {
-        if (!state.picker) return;
-        state.picker.remove();
-        state.picker = null;
-        $("#setStatus").setAttribute("aria-expanded", "false");
-        if (focusButton) $("#setStatus").focus();
-    }
-
     function renderDefaultStatus() {
-        $("#setStatusValue").textContent = state.settings.defaultStatus;
+        $("#setStatusValue").textContent =
+            state.settings.defaultStatus || "No status";
     }
 
     /** Lined up with the left and right edges of `anchor`, under it, or above when there isn't room below. */
@@ -1612,10 +1988,12 @@
                 r.top - 2 - height >= 8
                     ? r.top - 2 - height
                     : Math.max(8, view.height - 8 - height);
-        menu.style.top = top + "px";
+        /* on whole pixels, so its text stays sharp: a dialog in the middle of the window can sit between two */
+        menu.style.top = Math.round(top) + "px";
         menu.style.left =
-            Math.max(8, Math.min(r.left, view.width - menu.offsetWidth)) +
-            "px"; /* flush with an edge cell */
+            Math.round(
+                Math.max(8, Math.min(r.left, view.width - menu.offsetWidth)),
+            ) + "px"; /* flush with an edge cell */
     }
 
     function onEditorKey(e) {
@@ -1998,8 +2376,6 @@
             toast(err.message, { error: true });
             return;
         }
-        const which =
-            jobs.length === 1 ? describe(jobs[0]) : plural(jobs.length, "job");
         toast(on ? "Added to favorites." : "Removed from favorites.");
     }
 
@@ -2182,6 +2558,7 @@
      */
     function sheetsChanged(moved) {
         if (moved) {
+            moveOn();
             closeSheetMenu();
             state.selected.clear();
             state.status = null;
@@ -2365,13 +2742,18 @@
             return;
         }
         let done;
+        /* the copies aren't new jobs: not highlighted (onStorageChange sees them while this is set) */
+        state.fresh.copying = true;
         try {
             done = await jtCopySheet(id, freeSheetName("Copy of " + sheet.name));
         } catch (err) {
             toast(err.message, { error: true });
             return;
+        } finally {
+            state.fresh.copying = false;
         }
         if (!done) return;
+        done.jobs.forEach((j) => state.fresh.seen.add(j.id));
         const n = done.jobs.length;
         toast(
             "Duplicated " +
@@ -2714,6 +3096,101 @@
 
     /* ------------------------------------------------------------ adding */
 
+    /**
+     * Add manually's status, Work Setup and dates (asked 2026-12-12: the table's look, not the
+     * browser's dropdown and date box): a button like the form's other boxes, opening the table's
+     * menu or calendar under it. Its value attribute is what the form saves, so form.elements reads
+     * it like the box it replaced. `open(button, set)` opens the menu, `show(value)` draws the value.
+     */
+    function formPicker(f, value, popup, open, show, mark) {
+        const shown = h("span", { class: "select-value", id: "jv-" + f.key });
+        const button = h(
+            "button",
+            {
+                type: "button",
+                class: "input select-btn",
+                name: f.key,
+                "aria-haspopup": popup,
+                "aria-expanded": "false",
+                "aria-labelledby": "jl-" + f.key + " jv-" + f.key,
+                onclick: () => {
+                    if (pickerOf(button)) closePicker();
+                    else open(button, set);
+                },
+            },
+            shown,
+            icon(mark, "caret"),
+        );
+        const set = (v) => {
+            button.value = v;
+            shown.replaceChildren(show(v));
+        };
+        set(value);
+        return button;
+    }
+
+    /** The status (colored labels, as in the table, and in the box too) or Work Setup (plain ones). */
+    function formChoice(f, value) {
+        const status = f.type === "status";
+        const label = status ? statusPill : (s) => h("span", {}, s);
+        const none = () =>
+            status
+                ? h("span", { class: "pill menu-none" }, "No status")
+                : h("span", { class: "menu-blank" }, "Not set");
+        const open = (button, set) => {
+            const back = () => closePicker(true);
+            const { menu, item } = choiceMenu(
+                f.label,
+                button.value,
+                (v) => {
+                    set(v);
+                    back();
+                },
+                { escape: back, tab: back },
+                label,
+                status ? statusOptions() : f.options,
+            );
+            menu.append(
+                h("div", { class: "menu-sep", role: "separator" }),
+                item("", none()),
+            );
+            openPicker(button, menu, button.offsetWidth);
+            focusChoice(menu);
+        };
+        return formPicker(
+            f,
+            value,
+            "menu",
+            open,
+            (v) => (v ? label(v) : none()),
+            "chevronDown",
+        );
+    }
+
+    /** A date: the table's calendar. */
+    function formDate(f, value) {
+        const open = (button, set) => {
+            const back = () => closePicker(true);
+            const { picker, focusDay } = datePicker(f.label, button.value, {
+                pick: (v) => {
+                    set(v);
+                    back();
+                },
+                escape: back,
+            });
+            openPicker(button, picker, 0);
+            focusDay();
+        };
+        return formPicker(
+            f,
+            value,
+            "dialog",
+            open,
+            (v) => (v ? prettyDate(v) : ""),
+            "calendar",
+        );
+    }
+
     function openJobDialog() {
         const form = $("#jobForm");
         delete form.dataset.force;
@@ -2722,13 +3199,12 @@
                 const f = JT_FIELDS.find((x) => x.key === key);
                 let input;
                 if (hasMenu(f)) {
-                    input = h("select", { name: f.key, class: "input" });
-                    input.append(
-                        ...(f.type === "status"
-                            ? statusOptions()
-                            : ["", ...f.options]
-                        ).map((o) => h("option", { value: o }, o || "Not set")),
+                    input = formChoice(
+                        f,
+                        f.key === "status" ? state.settings.defaultStatus : "",
                     );
+                } else if (f.type === "date") {
+                    input = formDate(f, f.key === "dateApplied" ? today() : "");
                 } else if (f.type === "long") {
                     input = h("textarea", {
                         name: f.key,
@@ -2739,25 +3215,14 @@
                     input = h("input", {
                         name: f.key,
                         class: "input",
-                        type:
-                            f.type === "date"
-                                ? "date"
-                                : f.type === "email"
-                                  ? "email"
-                                  : "text",
+                        type: f.type === "email" ? "email" : "text",
                         spellcheck: f.type === "link" ? "false" : null,
                     });
                 }
-                input.value =
-                    f.key === "dateApplied"
-                        ? today()
-                        : f.key === "status"
-                          ? state.settings.defaultStatus
-                          : "";
                 return h(
                     "label",
                     { style: "grid-column: span " + span },
-                    f.label,
+                    h("span", { id: "jl-" + f.key }, f.label),
                     input,
                 );
             }),
@@ -3685,6 +4150,11 @@
 
     /* the most messages shown at once (asked 2026-12-11): a new one pushes out the oldest */
     const MAX_TOASTS = 3;
+    /* how long a message stays (asked 2026-12-12: 2 seconds; the card on job sites keeps its own
+       time); an error longer, to be read. Not while the pointer is on it or its buttons have the
+       keyboard, so Undo can still be reached. */
+    const TOAST_MS = 2000;
+    const ERROR_TOAST_MS = 12000;
 
     /**
      * A message at the bottom right, the same whatever happened: dark in a light theme and light in
@@ -3704,7 +4174,7 @@
                     {
                         type: "button",
                         onclick: () => {
-                            el.remove();
+                            dropToast(el);
                             opts.run();
                         },
                     },
@@ -3718,7 +4188,7 @@
                     type: "button",
                     class: "x",
                     "aria-label": "Dismiss",
-                    onclick: () => el.remove(),
+                    onclick: () => dropToast(el),
                 },
                 icon("x"),
             ),
@@ -3726,13 +4196,45 @@
         const box = $("#toasts");
         box.append(el);
         /* past MAX_TOASTS the oldest go, except one being used from the keyboard (its Undo focused) */
-        const extra = box.children.length - MAX_TOASTS;
+        const staying = Array.from(box.children).filter(
+            (t) => !t.classList.contains("leaving"),
+        );
+        const extra = staying.length - MAX_TOASTS;
         if (extra > 0)
-            Array.from(box.children)
+            staying
                 .filter((t) => !t.contains(document.activeElement))
                 .slice(0, extra)
-                .forEach((t) => t.remove());
-        setTimeout(() => el.remove(), opts.error ? 12000 : 8000);
+                .forEach(dropToast);
+        let timer = 0;
+        const held = { pointer: false, keys: false };
+        const wait = () => {
+            clearTimeout(timer);
+            if (!held.pointer && !held.keys)
+                timer = setTimeout(
+                    () => dropToast(el),
+                    opts.error ? ERROR_TOAST_MS : TOAST_MS,
+                );
+        };
+        const hold = (why, on) => {
+            held[why] = on;
+            wait();
+        };
+        el.addEventListener("pointerenter", () => hold("pointer", true));
+        el.addEventListener("pointerleave", () => hold("pointer", false));
+        el.addEventListener("focusin", () => hold("keys", true));
+        el.addEventListener("focusout", (e) => {
+            if (!el.contains(e.relatedTarget)) hold("keys", false);
+        });
+        wait();
+    }
+
+    /** A message fades out, then goes (and goes anyway where nothing is drawn, as in a hidden tab). */
+    function dropToast(el) {
+        if (el.classList.contains("leaving")) return;
+        el.classList.add("leaving");
+        const gone = () => el.remove();
+        el.addEventListener("animationend", gone, { once: true });
+        setTimeout(gone, 400);
     }
 
     /* --------------------------------------------------------------- wiring */
@@ -3799,7 +4301,10 @@
             const next = changes[key].newValue;
             if (next) {
                 if (i >= 0) state.all[i] = next;
-                else state.all.push(next);
+                else {
+                    state.all.push(next);
+                    if (state.fresh.copying) state.fresh.seen.add(id);
+                }
             } else if (i >= 0) {
                 state.all.splice(i, 1);
                 state.selected.delete(id);
@@ -3855,6 +4360,12 @@
         $("#rows").addEventListener("keydown", onGridKey);
         $("#rows").addEventListener("mousedown", onRowPress);
         $("#rows").addEventListener("contextmenu", onRowMenu);
+        /* a new job's highlight goes when the pointer moves over it (rows moving under a still pointer
+           send nothing), or when the keyboard reaches it; and when you leave the page */
+        $("#rows").addEventListener("pointermove", seeFresh);
+        $("#rows").addEventListener("focusin", seeFresh);
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("pagehide", moveOn);
         /* copied jobs: Ctrl+V, or Paste in the menu where there's no row; copying other text forgets them */
         $("main.page").addEventListener("contextmenu", onTableMenu);
         document.addEventListener("paste", onPaste);
@@ -3872,16 +4383,19 @@
                 !(press && ed.td.contains(e.target))
             )
                 commitEdit();
+            /* a menu under a button: pressing the button, or a label of it (which clicks it), closes it with that click */
+            const picker = state.picker;
             if (
-                state.picker &&
-                !state.picker.contains(e.target) &&
+                picker &&
+                !picker.menu.contains(e.target) &&
                 !(
                     press &&
-                    e.target.closest &&
-                    e.target.closest("#setStatus, #setStatusLabel")
+                    [picker.button, ...(picker.button.labels || [])].some(
+                        (el) => el.contains(e.target),
+                    )
                 )
             )
-                closeDefaultStatusMenu();
+                closePicker();
             if (state.rowMenu && !state.rowMenu.menu.contains(e.target))
                 closeRowMenu();
             /* a sheet's menu; pressing its own button closes it with that button's click */
@@ -3897,7 +4411,7 @@
         document.addEventListener("scroll", leaveStatusMenus, true);
         window.addEventListener("resize", () => {
             if (state.editing && state.editing.menu) commitEdit();
-            closeDefaultStatusMenu();
+            closePicker();
             closeRowMenu();
             closeSheetMenu();
         });
@@ -4007,8 +4521,10 @@
         chrome.permissions.onRemoved.addListener(accessChanged);
         $("#cardTest").addEventListener("click", testCard);
         $("#setStatus").addEventListener("click", toggleDefaultStatusMenu);
+        /* a menu or calendar open in Add manually goes with it */
+        $("#jobDialog").addEventListener("close", () => closePicker());
         $("#settingsDialog").addEventListener("close", () => {
-            closeDefaultStatusMenu();
+            closePicker();
             /* the sample card from Test goes with Settings, and isn't there when it opens again */
             const sample = $("#settingsDialog").querySelector(
                 "#job-tracker-extension-toast",
@@ -4049,6 +4565,7 @@
         );
         await jtMigrate(); /* before showing them: jobs saved by an older version */
         state.sheets = await jtSheets();
+        await readFresh();
         state.all = await jtListJobs();
         state.copied =
             (await chrome.storage.session.get(COPIED_KEY).catch(() => ({})))[

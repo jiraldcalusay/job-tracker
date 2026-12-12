@@ -26,11 +26,6 @@ function render(s) {
   $('#count').textContent = s.count + (s.count === 1 ? ' job' : ' jobs');
   $('#autoApply').checked = !!s.autoOnApply;
   if (s.sheets) renderSheets(s.sheets);
-  $('#last').hidden = !s.last;
-  if (s.last) {
-    $('#lastTitle').textContent = s.last.title || s.last.company || 'Job';
-    $('#lastMeta').textContent = s.last.title ? s.last.company || '' : '';
-  }
 }
 
 /* "Save jobs to": a choice for each sheet, with the one open on the Jobsave page chosen.
@@ -85,14 +80,6 @@ $('#addBtn').addEventListener('click', function () {
 
 $('#autoApply').addEventListener('change', function () {
   ask({ type: 'set-auto', value: $('#autoApply').checked }).catch(function (e) { note('err', e.message); });
-});
-
-$('#undoBtn').addEventListener('click', function () {
-  $('#undoBtn').disabled = true;
-  ask({ type: 'undo-last' })
-    .then(function (s) { note('ok', 'Removed from Jobsave.'); render(s); })
-    .catch(function (e) { note('err', e.message); })
-    .then(function () { $('#undoBtn').disabled = false; });
 });
 
 $('#openApp').addEventListener('click', function () {

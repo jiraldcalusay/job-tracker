@@ -32,11 +32,6 @@ body { width: 340px; padding: 14px; background: var(--bg); }
 .pick option:checked:hover, .pick option:checked:focus-visible { background: var(--subtle); }
 .pick option::checkmark { order: 1; margin-left: auto; color: var(--text); }
 .row p { margin: 1px 0 0; font-size: 12px; color: var(--text-3); }
-.last { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.last-text { display: flex; flex-direction: column; min-width: 0; }
-.last-text .label { font-size: 11.5px; color: var(--text-3); }
-.last-text b { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lastMeta { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
 #openApp { margin-top: 10px; }
 #openApp .icon { width: 14px; height: 14px; color: var(--text-3); }

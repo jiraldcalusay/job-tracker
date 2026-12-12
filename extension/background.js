@@ -11,7 +11,7 @@ importScripts('job.js', 'extractor.js', 'store.js', 'cloud-config.js', 'cloud.js
 var MENU_CONTEXTS = ['page', 'frame', 'selection', 'link', 'image'];
 var APP_PAGE = 'app.html';
 /* messages only the extension's own pages may send */
-var PAGES_ONLY = { 'add-active-tab': true, 'undo-last': true, 'set-auto': true, 'set-sheet': true, status: true,
+var PAGES_ONLY = { 'add-active-tab': true, 'set-auto': true, 'set-sheet': true, status: true,
   'cloud-status': true, 'cloud-sign-in': true, 'cloud-finish-sign-in': true, 'cloud-sign-out': true, 'cloud-sync': true, 'cloud-delete-account': true,
   'test-card': true, 'test-card-button': true };
 
@@ -81,7 +81,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     undo: function () { return undo(msg.id, tab, msg.style); },
     'open-app': function () { return openApp(msg.focus); },
     'add-active-tab': function () { return activeTab().then(function (t) { return addFromTab(t, 'popup'); }); },
-    'undo-last': undoLast,
     'set-auto': function () { return chrome.storage.sync.set({ autoOnApply: !!msg.value }).then(status); },
     'set-sheet': function () { return setSheet(msg.id); },
     status: status,
@@ -133,7 +132,6 @@ async function saveJob(raw, opts) {
     }
   }
   var saved = await jtAddJob(job, sheets.active);
-  await chrome.storage.session.set({ last: { id: saved.id, title: saved.title, company: saved.company } });
   return { status: 'added', job: saved, sheet: sheet };
 }
 
@@ -202,26 +200,14 @@ async function testCard() {
 /** Undo from a card: the answer comes in the same style as that card. */
 async function undo(id, tab, style) {
   var gone = await jtDeleteJobs([id]);
-  var last = (await chrome.storage.session.get('last')).last;
-  if (last && last.id === id) await chrome.storage.session.remove('last');
   return show(tab, { kind: 'undone', found: gone.length > 0 }, { style: style === 'minimal' ? 'minimal' : 'full' });
-}
-
-async function undoLast() {
-  var last = (await chrome.storage.session.get('last')).last;
-  if (!last) throw new Error('There is nothing to undo.');
-  await jtDeleteJobs([last.id]);
-  await chrome.storage.session.remove('last');
-  return status();
 }
 
 async function status() {
   var s = await jtSettings();
   var jobs = (await jtListJobs()).filter(function (j) { return !j.trashedAt; }); /* the trash isn't counted */
-  var last = (await chrome.storage.session.get('last')).last || null;
-  if (last && !jobs.some(function (j) { return j.id === last.id; })) last = null;
   var sheets = await jtSheets();
-  return { count: jobs.length, autoOnApply: s.autoOnApply, last: last, sheets: { list: sheets.list, active: sheets.active } };
+  return { count: jobs.length, autoOnApply: s.autoOnApply, sheets: { list: sheets.list, active: sheets.active } };
 }
 
 /**
