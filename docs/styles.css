@@ -495,13 +495,13 @@ h4 { font-size: 16px; line-height: 1.35; letter-spacing: -0.01em; }
 }
 
 .sites { margin-top: 80px; padding: clamp(22px, 3vw, 32px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.site-group { margin-top: 20px; }
-.site-label { margin-bottom: 10px; color: var(--text-2); font-size: 14px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.chips li {
-  display: inline-flex; align-items: center; height: 36px; padding: 0 15px; border: 1px solid var(--border-strong);
-  border-radius: 18px; background: var(--bg); font-size: 15px; font-weight: 500;
-}
+.site-group { margin-top: 24px; }
+.site-label { margin-bottom: 14px; color: var(--text-2); font-size: 14px; }
+/* the sites' logos (logo-* in the sprite) in one muted colour, each sized to about the same area */
+.logos { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 28px; margin: 0; padding: 0; list-style: none; color: var(--text-3); }
+.logos li { display: flex; }
+.logo { fill: currentColor; }
+@media (max-width: 519.98px) { .logos { column-gap: 22px; } }
 .sites-note { margin-top: 22px; color: var(--text-2); font-size: 15px; }
 .sites-note a { color: var(--text); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
