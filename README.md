@@ -41,7 +41,7 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - **How to add jobs** (top bar, next to Settings) explains every way to save a job.
 - **Settings > Theme**: **System** (the default) follows your computer's light or dark setting, or choose **Light** or **Dark** to keep one. The toolbar button's window follows it too; the card on job sites stays as it is. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
 - **Website** (top bar, left of **How to add jobs**) opens Jobsave’s website in a new tab. In a narrow window it shows only its globe icon.
-- **Settings > About**: the version, the website and, once filled in (`extension/links.js`), **Leave a tip** and the privacy policy. With a tip page set, **Leave a tip** is also in the top bar (only its heart in a narrow window).
+- **Settings > About**: the version, the website, the privacy policy and, once filled in (`extension/links.js`), **Leave a tip**. With a tip page set, **Leave a tip** is also in the top bar (only its heart in a narrow window).
 - Jobs you save from other tabs appear right away.
 
 **Export and import**
@@ -113,11 +113,13 @@ npm run build:extension   # after changing src/Job.js or src/Bookmarklet.js (als
 npm run package           # dist/jobsave-<version>.zip, the file to upload to the Chrome Web Store or Edge Add-ons
 ```
 
-`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key; raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (tip page, privacy policy; the website is in already) before a release; blank ones aren't shown.
+`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key; raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (the tip page; the website and privacy policy are in already) before a release; blank ones aren't shown.
 
 The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 
-**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Chrome Web Store and Edge Add-ons listings, the privacy policy, the tip page and the contact email). Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Chrome Web Store and Edge Add-ons listings, the tip page and the contact email). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+
+**The Chrome Web Store listing** is in `store/`: `listing.md` holds what goes into each part of the store's dashboard (description, permission justifications, privacy answers, test instructions, and what to do before submitting), and `store/images/` the store icon, five screenshots and two promo tiles. `node design/store/render.mjs` draws the pictures again from the real extension, with made-up jobs, in headless Chrome and a throwaway profile, so your own jobs are never touched.
 
 To fill the table with made-up jobs, open the Jobsave page with `?dev` at the end of its address (`chrome-extension://<ID>/app.html?dev`) and click **Add 50 dummy jobs**. They're saved in the same list as your own jobs. To remove them later, search for `Dummy job`, tick the box in the table's header, click **Select all** in the bar if there's more than a page, and click **Delete**; then delete them forever from the trash.
 
@@ -139,4 +141,5 @@ To fill the table with made-up jobs, open the Jobsave page with `?dev` at the en
 | `src/Bookmarklet.js` | Reads job details from a page (copied to `extension/extractor.js`) |
 | `src/Job.js` | Clean-up rules: links, salary, duplicates (copied to `extension/job.js`) |
 | `src/Brand.js` | The logo (Keepsake: a J whose dot is a bookmark): its path and colors. The extension build draws the pages' J, the toolbar icons and the app icon from it, and the landing page's icons |
-| `docs/` | The landing page (`index.html`, `styles.css`, `script.js`); `docs/assets` holds its fonts and icons (copied by the build) and its share picture |
+| `docs/` | The landing page (`index.html`, `styles.css`, `script.js`) and the privacy policy (`privacy.html`); `docs/assets` holds its fonts and icons (copied by the build) and its share picture |
+| `store/`, `design/store/` | The Chrome Web Store listing's text (`listing.md`) and pictures (`images/`), and the pages and script that draw the pictures |

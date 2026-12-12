@@ -652,3 +652,21 @@ h4 { font-size: 16px; line-height: 1.35; letter-spacing: -0.01em; }
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 28px; padding-top: 20px;
   border-top: 1px solid var(--border); color: var(--text-2); font-size: 13.5px;
 }
+
+/* privacy policy (privacy.html): one column of text under the same header and footer */
+.policy { max-width: calc(760px + 2 * var(--gutter)); padding-block: clamp(40px, 6vw, 72px) clamp(64px, 8vw, 112px); }
+.policy h1 { font-size: clamp(38px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.04em; }
+.policy .updated { margin-top: 12px; color: var(--text-2); font-size: 15px; }
+.policy .lede { margin-top: 22px; }
+.policy h2 { max-width: none; margin-top: 52px; font-size: clamp(23px, 2.4vw, 27px); line-height: 1.2; letter-spacing: -0.025em; }
+.policy h3 { margin-top: 30px; }
+.policy p, .policy ul { margin-top: 14px; }
+.policy ul { padding-left: 22px; }
+.policy li + li { margin-top: 10px; }
+.policy li::marker { color: var(--text-3); }
+.policy strong { font-weight: 600; }
+.policy a:not(.btn) { color: var(--brand-text); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.policy .short { margin-top: 36px; padding: 22px 24px 24px; border: 1px solid var(--tint-line); border-radius: 14px; background: var(--tint); }
+.policy .short h2 { margin-top: 0; font-size: 17px; letter-spacing: -0.012em; }
+.policy .short ul { margin-top: 12px; }
+.foot-links a[aria-current="page"] { color: var(--text); }

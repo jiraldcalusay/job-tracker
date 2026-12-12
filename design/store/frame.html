@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- A Chrome Web Store screenshot (1280 x 800): a caption over a 1280 x 680 capture of the extension.
+     render.mjs opens it as frame.html?img=<capture>&title=<caption>. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jobsave store screenshot</title>
+<style>
+  @font-face { font-family: "Geist"; src: url("../../docs/assets/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; }
+  html, body { width: 1280px; height: 800px; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: #253fad; font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .cap { display: flex; flex: none; align-items: center; gap: 20px; height: 120px; padding: 0 56px; box-sizing: border-box; color: #fff; }
+  .cap svg { flex: none; width: 28px; height: 42px; color: #bfd6ff; }
+  .cap h1 { margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.025em; line-height: 1; }
+  .shot { display: block; width: 1280px; height: 680px; }
+</style>
+</head>
+<body>
+<header class="cap">
+  <svg viewBox="10 0 39.6 60" aria-hidden="true"><path fill="currentColor" d="M33.5 7.28H47V23L40.25 18.4 33.5 23ZM33.5 27H47V41.7C47 53.6 39.9 60 28.1 60C20.9 60 15 57.3 11.2 51.8L20.3 44.6C22.4 47.4 24.8 48.7 28 48.7C31.7 48.7 33.5 46.5 33.5 42.2Z"/></svg>
+  <h1 id="title"></h1>
+</header>
+<img class="shot" id="shot" alt="">
+<script>
+  var q = new URLSearchParams(location.search);
+  document.getElementById('title').textContent = q.get('title') || '';
+  document.getElementById('shot').src = q.get('img') || '';
+</script>
+</body>
+</html>
