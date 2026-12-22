@@ -29,14 +29,15 @@ Saves each job you apply to the moment you click Apply, on JobStreet, Indeed, Li
 
 ### Description
 
+Name five sites at most, and link to the website for the rest. The first submission (2026-12-22) was rejected as keyword spam ("Yellow Argon") for listing all fifteen; Google's spam FAQ says not to list more than five supported sites, and to link to a longer list instead.
+
 ```text
 Click Apply, and Jobsave saves the job.
 
 Jobsave keeps a list of every job you apply to, so you don't have to copy anything into a spreadsheet. When you click Apply on a job site, Jobsave saves the company, job title, salary, work setup (on-site, remote or hybrid) and link to your list, and shows a small card so you know it worked. Changed your mind? Click Undo on the card.
 
 Where it works
-• JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph and Bossjob
-• Company career pages run by Greenhouse, Lever, Workday, SmartRecruiters, Workable and Ashby
+• Job sites such as JobStreet, Indeed and LinkedIn, and many companies' career pages. See the full list: https://jiraldcalusay.github.io/job-tracker/#sites
 • Any other page: right-click and choose Jobsave > Add this job, click the toolbar button, or press Alt+Shift+J
 
 Your list
@@ -62,7 +63,7 @@ Jobsave is free.
 
 Privacy policy: https://jiraldcalusay.github.io/job-tracker/privacy.html
 
-Jobsave is not affiliated with or endorsed by JobStreet, Indeed, LinkedIn or the other sites it works on.
+Jobsave is not affiliated with or endorsed by the job sites it works on.
 ```
 
 ### Category and language
