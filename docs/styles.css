@@ -355,18 +355,6 @@ kbd {
   .js .scene.play .rows-move { transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 2.05s; }
   .js .scene.play .r.new { transition: background-color 0.8s ease 2.2s; }
 }
-
-.replay { display: none; }
-.js .replay {
-  display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; height: 32px; margin-top: 14px; padding: 0 12px;
-  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2);
-  font: 500 13px/1 var(--sans); cursor: pointer; visibility: hidden;
-}
-.js .replay.on { visibility: visible; }
-.replay:hover { background: var(--hover); color: var(--text); }
-.replay .i { width: 14px; height: 14px; }
-@media (prefers-reduced-motion: reduce) { .js .replay { display: none; } }
-
 /* ------------------------------------------------------------ sections */
 .band { padding-block: clamp(64px, 8.5vw, 112px); }
 .band-surface { border-block: 1px solid var(--border); background: var(--surface); }

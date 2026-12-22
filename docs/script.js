@@ -19,30 +19,34 @@
     if (a && a.getAttribute('href') === '#') e.preventDefault();
   });
 
-  /* The hero plays once when it comes into view (styles.css times each step), then rests on its last
-     frame. With reduced motion the stylesheet shows the last frame and there is nothing to play. */
+  /* The hero plays on a loop while it is in view (styles.css times each step): the sequence, a rest on its
+     last frame, a short beat on the first, then again. Out of view it stops. With reduced motion the
+     stylesheet shows the last frame and there is nothing to play. */
   var scene = document.querySelector('.scene');
-  var replay = document.querySelector('.replay');
-  if (!scene || !replay) return;
+  if (!scene) return;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var LENGTH = 3000;
-  var timer = 0;
-  var play = function () {
-    scene.classList.remove('play');
-    void scene.offsetWidth; /* back to the first frame before starting again */
-    scene.classList.add('play');
-    clearTimeout(timer);
-    timer = setTimeout(function () { replay.classList.add('on'); }, LENGTH);
-  };
-  replay.addEventListener('click', play);
   if (reduce.matches || !('IntersectionObserver' in window)) {
     scene.classList.add('play');
     return;
   }
-  var watch = new IntersectionObserver(function (entries) {
-    if (!entries.some(function (e) { return e.isIntersecting; })) return;
-    watch.disconnect();
-    play();
-  }, { threshold: 0.35 });
-  watch.observe(scene);
+  var LENGTH = 3000; /* the sequence */
+  var HOLD = 3200; /* resting on the last frame */
+  var GAP = 700; /* on the first frame, before it starts again */
+  var timer = 0;
+  var play = function () {
+    scene.classList.remove('play');
+    void scene.offsetWidth; /* back to the first frame before starting */
+    scene.classList.add('play');
+    timer = setTimeout(function () {
+      scene.classList.remove('play'); /* the first frame, with no transitions to get there */
+      timer = setTimeout(play, GAP);
+    }, LENGTH + HOLD);
+  };
+  new IntersectionObserver(function (entries) {
+    var seen = entries.some(function (e) { return e.isIntersecting; });
+    clearTimeout(timer);
+    timer = 0;
+    if (seen) play();
+    else scene.classList.add('play'); /* resting on the last frame while away */
+  }, { threshold: 0.35 }).observe(scene);
 })();

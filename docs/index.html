@@ -62,7 +62,6 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.1 14.23 9.83 21.32 9.87 15.61 14.07 17.76 20.83 12 16.7 6.24 20.83 8.39 14.07 2.68 9.87 9.77 9.83z"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
   <symbol id="i-toggle" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="7"/><circle cx="16" cy="12" r="3"/></symbol>
@@ -127,7 +126,7 @@
 
       <figure class="hero-figure">
         <!-- The sequence: the pointer clicks Apply now, the card slides in, the job arrives at the top of the list.
-             script.js adds .play when it comes into view; without JavaScript, or with reduced motion, only the last frame shows. -->
+             script.js plays it on a loop while it is in view; without JavaScript, or with reduced motion, only the last frame shows. -->
         <div class="scene" aria-hidden="true">
           <div class="win posting">
             <div class="win-bar">
@@ -228,7 +227,6 @@
           </div>
         </div>
         <figcaption class="sr-only">An example. On a job posting for an AI Engineer at Northwind Analytics, the pointer clicks Apply now. The Jobsave card appears in the corner of the page: “Added to Jobsave”, AI Engineer, Northwind Analytics, with Undo and Open Jobsave buttons. The job then appears at the top of the Jobsave list, with the status Waiting for response.</figcaption>
-        <button class="replay" type="button"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg>Replay</button>
       </figure>
     </div>
   </section>
