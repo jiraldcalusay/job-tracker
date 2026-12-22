@@ -212,7 +212,28 @@ The 19 job-site permissions and the optional access to all sites may send Jobsav
 
 ## Microsoft Edge Add-ons
 
-Registering in Partner Center is free. Upload the same zip, and reuse the description, privacy policy and pictures above. Partner Center asks for its own logo and image sizes, so check them there; `extension/icons/logo-512.png` is the logo at 512 x 512 if it needs a larger one.
+Registering is free. Sign in to Partner Center (https://partner.microsoft.com/dashboard/microsoftedge/public/login) with a personal Microsoft account or a personal GitHub account; work and school accounts aren't accepted. Register as an **Individual**, with the publisher display name Jobsave. The publisher name, website and support contact are shown on the listing; the registration form's contact details are for Microsoft only.
+
+Then **Create new extension** and upload the same zip. Most answers are the Chrome ones above:
+
+- **Availability:** Public, all markets.
+- **Properties:** Category **Productivity**. Website `https://jiraldcalusay.github.io/job-tracker/`. Support contact `jobsave.app@gmail.com`. Mature content unticked.
+- **Privacy:** as in the Privacy practices tab above: the single purpose, one justification per permission, remote code No, the four data types, the three certifications and the privacy policy URL.
+- **Store listings** (English, **Edit details**): the description above. Extension logo `extension/icons/logo-512.png` (Edge wants a square of at least 128 x 128, ideally 300 x 300 or more; `store-icon-128.png` would look soft). Small promotional tile `small-tile.png`, large promotional tile `marquee.png`, the five screenshots (Edge takes up to six). The short description is the manifest's. Search terms, one per box (at most 7 terms of up to 30 characters, 21 words in all; not shown to users):
+
+```text
+job tracker
+job application tracker
+application tracker
+job search
+job hunt
+job applications
+career tracker
+```
+
+- **Publish:** paste the test instructions above into **Notes for certification**.
+
+Certification takes up to seven business days.
 
 ## When writing is turned on (writing and credits)
 
