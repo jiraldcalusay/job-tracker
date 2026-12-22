@@ -16,11 +16,12 @@ var JT_CLOUD_SESSION = 'cloudSession'; /* { access_token, refresh_token, expires
 /* { synced: { id: fingerprint }, dirty: [id], deletes: [id], lastPull,
      sheets: the account's list of sheets as jtSheetsText ('' until seen), sheetsDirty: ours goes up } */
 var JT_CLOUD_STATE = 'cloudState';
-var JT_CLOUD_STATUS = 'cloudStatus'; /* for the page: { email, syncedAt, error, busy } */
+var JT_CLOUD_STATUS = 'cloudStatus'; /* for the page: { email, syncedAt, error, busy, tooBig: [job ids] } */
 var JT_CLOUD_ALARM = 'cloud-sync';
 var JT_CLOUD_PENDING = 'cloudSignIn'; /* chrome.storage.session, while Google is open: { verifier, at } */
 var JT_CLOUD_RETURN = 'signin.html'; /* where Google sends the tab back (web-accessible, see manifest.json) */
 var JT_CLOUD_BATCH = 500;
+var JT_CLOUD_JOB_BYTES = 100000; /* supabase/schema.sql: a job's octet_length(job::text) at most */
 
 function jtCloudReady() {
   return !!(typeof JT_CLOUD !== 'undefined' && JT_CLOUD.url && JT_CLOUD.anonKey);
@@ -65,6 +66,15 @@ async function jtCloudSetStatus(patch) {
   return jtCloudSave(JT_CLOUD_STATUS, Object.assign(now, patch));
 }
 
+/** fetch, with a sentence in place of the browser's "Failed to fetch" when there's no connection. */
+async function jtCloudReach(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    throw new Error('Couldn’t reach your account. Check your internet connection.');
+  }
+}
+
 /* ---------------------------------------------------------------- signing in */
 
 /** Keep a session from Supabase's sign-in answer. */
@@ -84,7 +94,7 @@ async function jtCloudSession() {
   var s = await jtCloudRead(JT_CLOUD_SESSION);
   if (!s || !jtCloudReady()) return null;
   if (Date.now() < s.expires_at - 60000) return s;
-  var res = await fetch(JT_CLOUD.url + '/auth/v1/token?grant_type=refresh_token', {
+  var res = await jtCloudReach(JT_CLOUD.url + '/auth/v1/token?grant_type=refresh_token', {
     method: 'POST',
     headers: { apikey: JT_CLOUD.anonKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token: s.refresh_token }),
@@ -137,7 +147,7 @@ async function jtCloudFinishSignIn(answer) {
     }
     var pending = (await chrome.storage.session.get(JT_CLOUD_PENDING))[JT_CLOUD_PENDING];
     if (!answer.code || !pending) throw new Error('Google sign-in didn’t finish. Try again.');
-    var res = await fetch(JT_CLOUD.url + '/auth/v1/token?grant_type=pkce', {
+    var res = await jtCloudReach(JT_CLOUD.url + '/auth/v1/token?grant_type=pkce', {
       method: 'POST',
       headers: { apikey: JT_CLOUD.anonKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ auth_code: answer.code, code_verifier: pending.verifier }),
@@ -195,14 +205,27 @@ async function jtCloudDeleteAccount() {
 async function jtCloudStatus() {
   var s = await jtCloudRead(JT_CLOUD_SESSION);
   var st = (await jtCloudRead(JT_CLOUD_STATUS)) || {};
-  return { ready: jtCloudReady(), signedIn: !!s, email: (s && s.user && s.user.email) || '', syncedAt: st.syncedAt || '', error: st.error || '', busy: !!st.busy };
+  return { ready: jtCloudReady(), signedIn: !!s, email: (s && s.user && s.user.email) || '', syncedAt: st.syncedAt || '', error: st.error || '', busy: !!st.busy,
+    tooBig: s && Array.isArray(st.tooBig) ? st.tooBig : [] };
+}
+
+/** A job's size as the account measures it: Postgres's text for jsonb ({"a": 1, "b": [1, 2]}), in bytes. */
+function jtCloudJsonbBytes(value) {
+  var utf8 = function (text) { return new TextEncoder().encode(text).length; };
+  if (Array.isArray(value)) return value.reduce(function (n, v, i) { return n + (i ? 2 : 0) + jtCloudJsonbBytes(v); }, 2);
+  if (value && typeof value === 'object') {
+    return Object.keys(value).filter(function (k) { return value[k] !== undefined; }).reduce(function (n, k, i) {
+      return n + (i ? 2 : 0) + utf8(JSON.stringify(k)) + 2 + jtCloudJsonbBytes(value[k]);
+    }, 2);
+  }
+  return utf8(JSON.stringify(value === undefined ? null : value));
 }
 
 /* -------------------------------------------------------------------- syncing */
 
 async function jtCloudFetch(s, path, opts) {
   opts = opts || {};
-  var res = await fetch(JT_CLOUD.url + path, {
+  var res = await jtCloudReach(JT_CLOUD.url + path, {
     method: opts.method || 'GET',
     headers: Object.assign({ apikey: JT_CLOUD.anonKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, opts.headers),
     body: opts.body,
@@ -318,9 +341,11 @@ function jtCloudMergeSheets(mine, theirs, used) {
 }
 
 /** Copy up the jobs changed or deleted here, and the sheets if they changed. */
+/** Send up what changed here. Returns the jobs left out for being over the account's limit. */
 async function jtCloudPush(s) {
   var st = await jtCloudState();
-  if (!st.dirty.length && !st.deletes.length && !st.sheetsDirty) return;
+  var tooBig = [];
+  if (!st.dirty.length && !st.deletes.length && !st.sheetsDirty) return tooBig;
   var local = await chrome.storage.local.get(st.dirty.map(function (id) { return JT_PREFIX + id; }));
   var now = new Date().toISOString();
   var sent = {};
@@ -334,27 +359,44 @@ async function jtCloudPush(s) {
   st.dirty.forEach(function (id) {
     var job = local[JT_PREFIX + id];
     if (!job) return;
+    /* the account would refuse it, and the rest of its batch with it: it stays waiting here until it's shorter */
+    if (jtCloudJsonbBytes(job) > JT_CLOUD_JOB_BYTES) {
+      tooBig.push(id);
+      return;
+    }
     sent[id] = jtCloudPrint(job);
     rows.push({ user_id: s.user.id, id: id, job: job, updated_at: job.updatedAt || now, deleted: false });
   });
   st.deletes.forEach(function (id) { rows.push({ user_id: s.user.id, id: id, job: null, updated_at: now, deleted: true }); });
-  for (var i = 0; i < rows.length; i += JT_CLOUD_BATCH) {
+  /* up to JT_CLOUD_BATCH rows a request, and about a megabyte (jobs with posting text are bigger) */
+  for (var i = 0; i < rows.length;) {
+    var batch = [];
+    var size = 0;
+    while (i < rows.length && batch.length < JT_CLOUD_BATCH && (!batch.length || size < 1000000)) {
+      size += JSON.stringify(rows[i]).length;
+      batch.push(rows[i++]);
+    }
     await jtCloudFetch(s, '/rest/v1/jobs?on_conflict=user_id,id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify(rows.slice(i, i + JT_CLOUD_BATCH)),
+      body: JSON.stringify(batch),
     });
   }
   /* a job changed again while it was on its way stays waiting */
   var after = await chrome.storage.local.get(Object.keys(sent).map(function (id) { return JT_PREFIX + id; }));
   Object.keys(sent).forEach(function (id) { st.synced[id] = sent[id]; });
-  st.dirty = st.dirty.filter(function (id) { var job = after[JT_PREFIX + id]; return job && sent[id] !== jtCloudPrint(job); });
+  st.dirty = st.dirty.filter(function (id) {
+    if (tooBig.indexOf(id) >= 0) return true; /* still waiting to be shortened */
+    var job = after[JT_PREFIX + id];
+    return job && sent[id] !== jtCloudPrint(job);
+  });
   st.deletes = [];
   if (sheets) {
     st.sheets = jtSheetsText(sheets.list);
     st.sheetsDirty = jtSheetsText((await jtSheets()).list) !== st.sheets;
   }
   await jtCloudSave(JT_CLOUD_STATE, st);
+  return tooBig;
 }
 
 /** Down, then up. Resolves when done; a sync asked for meanwhile runs right after. */
@@ -391,8 +433,8 @@ async function jtCloudSyncOnce() {
   try {
     await jtCloudSheets(s);
     await jtCloudPull(s);
-    await jtCloudPush(s);
-    await jtCloudSetStatus({ busy: false, error: '', email: s.user.email || '', syncedAt: new Date().toISOString() });
+    var tooBig = await jtCloudPush(s);
+    await jtCloudSetStatus({ busy: false, error: '', email: s.user.email || '', syncedAt: new Date().toISOString(), tooBig: tooBig });
   } catch (e) {
     await jtCloudSetStatus({ busy: false, error: e.message || 'Couldn’t reach your account.' });
   }

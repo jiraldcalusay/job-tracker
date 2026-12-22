@@ -13,7 +13,7 @@ var APP_PAGE = 'app.html';
 /* messages only the extension's own pages may send */
 var PAGES_ONLY = { 'add-active-tab': true, 'set-auto': true, 'set-sheet': true, status: true,
   'cloud-status': true, 'cloud-sign-in': true, 'cloud-finish-sign-in': true, 'cloud-sign-out': true, 'cloud-sync': true, 'cloud-delete-account': true,
-  'test-card': true, 'test-card-button': true };
+  'test-card': true, 'test-card-button': true, 'cloud-token': true };
 
 chrome.runtime.onInstalled.addListener(function (details) {
   chrome.contextMenus.removeAll(function () {
@@ -79,7 +79,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     'add-anyway': function () { return addAndShow(msg.job, tab, { force: true, normalized: true }); },
     'add-bare': function () { return addAndShow({ url: msg.url }, tab, { bare: true }); },
     undo: function () { return undo(msg.id, tab, msg.style); },
-    'open-app': function () { return openApp(msg.focus); },
+    'open-app': function () { return openApp(msg.focus, null, msg.write); },
     'add-active-tab': function () { return activeTab().then(function (t) { return addFromTab(t, 'popup'); }); },
     'set-auto': function () { return chrome.storage.sync.set({ autoOnApply: !!msg.value }).then(status); },
     'set-sheet': function () { return setSheet(msg.id); },
@@ -90,6 +90,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     'cloud-sign-out': jtCloudSignOut,
     'cloud-sync': function () { return jtCloudSync().then(jtCloudStatus); },
     'cloud-delete-account': jtCloudDeleteAccount,
+    'cloud-token': cloudToken,
     'test-card': testCard,
     'test-card-button': function () { return {}; }, /* the sample card's buttons */
   };
@@ -124,10 +125,13 @@ async function saveJob(raw, opts) {
     var inSheet = (await jtListJobs()).filter(function (j) { return jtSheetOf(j, sheets) === sheets.active; });
     var existing = jtFindDuplicate(inSheet, job);
     if (existing) {
-      /* a blank salary is filled in from the same posting (job ID), not from a look-alike */
+      /* a blank salary, or posting text, is filled in from the same posting (job ID), not from a look-alike */
       var samePosting = !!existing.key && existing.key === jtKeyOf(job);
-      var salaryUpdated = samePosting && !existing.salary && !!job.salary;
-      if (salaryUpdated) existing = await jtUpdateJob(existing.id, { salary: job.salary });
+      var filled = {};
+      if (samePosting && !existing.salary && job.salary) filled.salary = job.salary;
+      if (samePosting && !existing.description && job.description) filled.description = job.description;
+      var salaryUpdated = !!filled.salary;
+      if (Object.keys(filled).length) existing = await jtUpdateJob(existing.id, filled);
       return { status: 'duplicate', job: job, existing: existing, salaryUpdated: salaryUpdated, sheet: sheet };
     }
   }
@@ -193,7 +197,7 @@ async function testCard() {
   var view = present({ kind: 'added', job: sample, sheet: sheet }, style);
   view.id = 'test-' + Date.now();
   view.mode = settings.cardMode;
-  view.actions.forEach(function (a) { a.msg = a.msg.type === 'open-app' ? { type: 'open-app' } : { type: 'test-card-button' }; });
+  view.actions.forEach(function (a) { a.msg = a.msg.type === 'open-app' && !a.msg.write ? { type: 'open-app' } : { type: 'test-card-button' }; });
   return { style: style, view: view, font: await toastFont() };
 }
 
@@ -221,18 +225,35 @@ async function setSheet(id) {
   return status();
 }
 
-/** Open the Jobsave page (or bring it forward) and point out a job, or (`prompt`) ask something there. */
-async function openApp(focusId, prompt) {
+/**
+ * The signed-in account's access token, fresh, for the Jobsave page to call Jobsave's writing
+ * server itself (writing.js): a reply can take a minute, longer than a service worker may wait.
+ */
+async function cloudToken() {
+  try {
+    var s = await jtCloudSession();
+    return { token: s ? s.access_token : '' };
+  } catch (e) {
+    return { token: '', error: e.message };
+  }
+}
+
+/**
+ * Open the Jobsave page (or bring it forward) and point out a job, or (`prompt`) ask something
+ * there; `write` ('letter') opens the job's details at that kind of text.
+ */
+async function openApp(focusId, prompt, write) {
   var url = chrome.runtime.getURL(APP_PAGE);
   var open = [];
   try { open = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url] }); } catch (e) { /* older Chrome */ }
   if (open.length && open[0].tabId >= 0) {
     await chrome.tabs.update(open[0].tabId, { active: true });
     if (open[0].windowId >= 0) await chrome.windows.update(open[0].windowId, { focused: true });
-    if (focusId) chrome.runtime.sendMessage({ type: 'focus-job', id: focusId }).catch(function () {});
+    if (focusId) chrome.runtime.sendMessage({ type: 'focus-job', id: focusId, write: write || '' }).catch(function () {});
     if (prompt) chrome.runtime.sendMessage({ type: prompt }).catch(function () {});
   } else {
-    await chrome.tabs.create({ url: url + (focusId ? '?focus=' + encodeURIComponent(focusId) : '') + (prompt ? '#' + prompt : '') });
+    await chrome.tabs.create({ url: url + (focusId ? '?focus=' + encodeURIComponent(focusId) + (write ? '&write=' + encodeURIComponent(write) : '') : '') +
+      (prompt ? '#' + prompt : '') });
   }
   return { ok: true };
 }
@@ -313,6 +334,11 @@ function present(d, style) {
   return view;
 }
 
+/* with writing set up (cloud-config.js), the card offers a cover letter for the job */
+function letterAction(id) {
+  return typeof JT_CLOUD !== 'undefined' && JT_CLOUD.ai && id ? [{ label: 'Cover letter', msg: { type: 'open-app', focus: id, write: 'letter' } }] : [];
+}
+
 function presentFull(d) {
   var j = d.job || {};
   var who = [j.title, j.company].filter(Boolean).join(' — ');
@@ -320,13 +346,15 @@ function presentFull(d) {
     case 'added':
       return { tone: 'ok', icon: 'logo', heading: 'Added to Jobsave', preview: preview(j), sheet: d.sheet || '',
         line: who ? who + (j.title && j.company ? '' : ' · fill in the rest in Jobsave') : j.link,
-        actions: [{ label: 'Undo', msg: { type: 'undo', id: j.id } }, { label: 'Open Jobsave', msg: { type: 'open-app', focus: j.id }, primary: true }] };
+        actions: [{ label: 'Undo', msg: { type: 'undo', id: j.id } }].concat(letterAction(j.id),
+          [{ label: 'Open Jobsave', msg: { type: 'open-app', focus: j.id }, primary: true }]) };
     case 'duplicate':
       var e = d.existing || {};
       return { tone: d.salaryUpdated ? 'ok' : 'warn', icon: 'logo',
         heading: d.salaryUpdated ? 'Salary added to saved job' : 'Already in Jobsave', preview: preview(e), sheet: d.sheet || '',
         line: [e.title, e.company].filter(Boolean).join(' — ') + (e.status ? ' (' + e.status + ')' : ''),
-        actions: [{ label: 'Add anyway', msg: { type: 'add-anyway', job: j } }, { label: 'Show it', msg: { type: 'open-app', focus: e.id }, primary: true }] };
+        actions: [{ label: 'Add anyway', msg: { type: 'add-anyway', job: j } }].concat(letterAction(e.id),
+          [{ label: 'Show it', msg: { type: 'open-app', focus: e.id }, primary: true }]) };
     case 'nojob':
       return { tone: 'warn', icon: 'info', heading: 'No job details on this page', line: 'You can save the link and fill in the details yourself.',
         actions: [{ label: 'Open Jobsave', msg: { type: 'open-app' } }, { label: 'Save the link', msg: { type: 'add-bare', url: d.link }, primary: true }] };

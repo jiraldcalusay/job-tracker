@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Jobsave - Automatic Job Tracker",
   "short_name": "Jobsave",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Saves each job you apply to the moment you click Apply, on JobStreet, Indeed, LinkedIn and company sites. Edit and export your list.",
   "minimum_chrome_version": "116",
   "icons": {

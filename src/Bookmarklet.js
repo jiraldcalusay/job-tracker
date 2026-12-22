@@ -21,6 +21,10 @@
  *    "<title> - <place> - Indeed.com".
  *  - LinkedIn: the job "top card", or the details around the open job's Apply
  *    button in search results, then the title "<title> | <company> | LinkedIn".
+ *  - Upwork: on the proposal form, the job under its "Job details" heading; on a job's
+ *    page or the panel over a list, the heading nearest its data-test="Description".
+ *    The rate is the amount over its label ("Hourly range", "Fixed-price"), before
+ *    "Terms" (the freelancer's own bid). The job's ID is from the address or its link.
  *  - Any site: schema.org JobPosting data (JSON-LD), which most company career
  *    pages and applicant-tracking systems publish.
  * When none of these gives a salary, a labelled one in the job description is used
@@ -30,7 +34,7 @@ function trackJobBookmarklet_(clicked) {
   var d = document;
   var loc = window.location;
   var host = loc.hostname.toLowerCase().replace(/^www\./, '');
-  var isBoard = /(^|\.)(jobstreet|jobsdb|seek|indeed|linkedin|glassdoor)\./.test(host);
+  var isBoard = /(^|\.)(jobstreet|jobsdb|seek|indeed|linkedin|glassdoor|upwork)\./.test(host);
   var MONEY = /(₱|PHP|Php|\bP(?=\d{1,3},\d{3})|\$|USD|SGD|RM|MYR|Rp|IDR|HKD|฿|THB|AUD|NZD|€|EUR|£|GBP|₹|INR|¥)\s?\d/;
   var NOISE = /^([\d.,\s★☆()]+|.*out of 5.*|.*\breviews?\b.*|-?\s*job post|new|hiring|urgently hiring|actively hiring|easy apply|apply( now)?( on company site)?|save|saved|share|report( job)?|follow|view all jobs|verified)$/i;
 
@@ -331,6 +335,117 @@ function trackJobBookmarklet_(clicked) {
     }
     var parts = d.title.replace(/^\(\d+\+?\)\s*/, '').split(' | ');
     if (/\/jobs\/view\//.test(loc.pathname) && parts.length >= 3) { fb.title = parts[0]; fb.company = parts[1]; }
+  } else if (/(^|\.)upwork\.com$/.test(host)) {
+    /* Upwork: a job's own page (/jobs/~ID), its panel over a list (…/details/~ID) and the proposal
+       form (/nx/proposals/job/~ID/apply), where the job is under "Job details", after the form's
+       own headings ("Submit a proposal", "Proposal settings"). The rate is the job's ("$30.00 -
+       $45.00" over "Hourly range"), read before "Terms", where the freelancer's own bid is. Upwork
+       doesn't name its clients: Job.js takes a company the description gives with its website. */
+    var UW_ID = /\/(?:jobs?|details|apply)\/(?:[^\/?#]*_)?(?:~|%7e)(0[0-9a-f]{11,30})(?![0-9a-z])/i;
+    var UW_LABEL = /^(submit a proposal|proposal settings|job details|summary|skills and expertise|terms|additional details|cover letter|attachments?|about the client|activity on this job|preferred qualifications|view job posting|open job in a new window|apply now|save job|flag as inappropriate|.*\bconnects\b.*|top \d+ skills.*|posted\b.*|.*\bago|worldwide|upwork|more|less)$/i;
+    var UW_STOP = /^(terms|your proposed terms|additional details|cover letter|about the client|activity on this job|client['’]s recent history.*|other open jobs by this client.*|similar jobs.*)$/i;
+    var UW_RATE = /^(hourly(?: range)?|fixed[- ]price|(?:est(?:imated)?\.? )?budget)$/i;
+    var UW_TERMS = /^(hourly(?: range)?|fixed[- ]price|(?:est(?:imated)?\.? )?budget|experience level|project length|duration)$/i;
+    var uwAmount = /\$ ?\d[\d,]*(?:\.\d+)?/.source;
+    var UW_MONEY = new RegExp('^(' + uwAmount + '(?: ?[-–] ?' + uwAmount + ')?)(?: ?/ ?hr)?$');
+    var uwWords = function (t) { return !!t && !UW_LABEL.test(t) && !NOISE.test(t) && /\p{L}/u.test(t); };
+    var uwHeadings = function (box) {
+      return Array.prototype.filter.call(box.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]'), function (el) {
+        return uwWords(text(el)) && !(descEl && descEl.contains(el));
+      });
+    };
+    /* the element whose own text matches `re` ("Terms", "About the client"), after `from` */
+    var uwMarked = function (re, from) {
+      for (var w = d.createTreeWalker(d.body, 4), n; (n = w.nextNode());) {
+        if (re.test(clean(n.nodeValue)) && follows(from, n.parentElement)) return n.parentElement;
+      }
+      return null;
+    };
+    var uwRateOf = function (s) { var m = UW_MONEY.exec(clean(s)); return m ? m[1] : ''; };
+    var uwId = (UW_ID.exec(loc.pathname) || [])[1] || '';
+    var uwPanel = q('[class*="slider-job-details"]');
+    /* the proposal form's "Job details", a heading's if there are more (a breadcrumb) */
+    var uwForm = null;
+    if (/\/proposals\//.test(loc.pathname)) {
+      for (var uw = d.createTreeWalker(d.body, 4), uwNode; (uwNode = uw.nextNode());) {
+        if (/^job details$/i.test(clean(uwNode.nodeValue)) && (!uwForm || uwNode.parentElement.closest('h1, h2, h3, h4, h5, h6, [role="heading"]'))) uwForm = uwNode.parentElement;
+      }
+    }
+    var uwRoot = uwPanel || (uwForm ? d.body : q('main') || d.body);
+    var uwStop = uwForm && uwMarked(UW_STOP, uwForm);
+    if (uwForm || uwPanel || uwId) descEl = q('[data-test~="Description"]', uwRoot);
+    if (uwForm) {
+      /* the first heading after "Job details", unless words come before it: then those */
+      var uwEnd = descEl || uwStop;
+      var uwHead = uwHeadings(d.body).filter(function (el) { return follows(uwForm, el) && (!uwEnd || follows(el, uwEnd)); })[0];
+      var uwFirst = textsBetween(d.body, uwForm, uwHead || uwEnd, 40, true).filter(uwWords);
+      if (uwHead && !uwFirst.length) titleEl = uwHead;
+      job.title = titleEl ? text(titleEl) : uwFirst.length && uwFirst[0].length < 300 ? uwFirst[0] : '';
+    } else if (descEl) {
+      /* the nearest heading before the description */
+      for (var uwUp = descEl.parentElement, uwLevel = 0; uwUp && !titleEl && uwLevel < 10; uwUp = uwUp.parentElement, uwLevel++) {
+        var uwBefore = uwHeadings(uwUp).filter(function (el) { return follows(el, descEl); });
+        titleEl = uwBefore[uwBefore.length - 1] || null;
+      }
+      job.title = text(titleEl);
+    } else if (uwPanel || (uwId && /^\/(?:jobs|freelance-jobs\/apply)\//.test(loc.pathname))) {
+      titleEl = uwHeadings(uwRoot)[0] || null;
+      job.title = text(titleEl);
+    }
+    /* the job's own link: the form's "View job posting", or the panel's */
+    var uwLink = null;
+    var uwAnchors = (uwPanel || d).querySelectorAll('a[href]');
+    for (var ua = 0; ua < uwAnchors.length && !uwLink && (uwPanel || uwForm); ua++) {
+      var uwA = uwAnchors[ua];
+      if (UW_ID.test(uwA.getAttribute('href')) && (uwPanel || (follows(uwForm, uwA) && (!uwStop || follows(uwA, uwStop))))) uwLink = uwA;
+    }
+    if (!uwId && uwLink) uwId = UW_ID.exec(uwLink.getAttribute('href'))[1];
+    if (uwId) job.url = 'https://www.upwork.com/jobs/~' + uwId.toLowerCase();
+    if (!descEl && uwForm) {
+      /* the longest text between the title and the job's link that isn't the list of its terms
+         ("Hourly range", "Project length") */
+      var uwFrom = titleEl || uwForm;
+      var uwTo = uwLink && follows(uwFrom, uwLink) ? uwLink : uwStop;
+      var uwLongest = 80;
+      Array.prototype.forEach.call(boxOf(uwFrom, uwTo, 6).querySelectorAll('div, p, section, span'), function (el) {
+        var all = clean(el.textContent);
+        if (all.length <= uwLongest || !follows(uwFrom, el) || (uwTo && !follows(el, uwTo)) || (job.title && all.indexOf(job.title) === 0)) return;
+        for (var w = d.createTreeWalker(el, 4), n; (n = w.nextNode());) if (UW_TERMS.test(clean(n.nodeValue))) return;
+        descEl = el;
+        uwLongest = all.length;
+      });
+    }
+    /* the rate: an amount over its label ("Hourly range", "Fixed-price"), after it ("Est. budget:")
+       or with it in one line; and "Remote Job" for the setup */
+    var uwFrom2 = uwForm || titleEl;
+    if (uwFrom2) {
+      var uwPieces = textsBetween(uwPanel || d.body, uwFrom2, uwStop || uwMarked(UW_STOP, uwFrom2), 3000);
+      for (var ui = 0; ui < uwPieces.length && !job.salary; ui++) {
+        var uwPiece = uwPieces[ui];
+        var uwKind = '';
+        var uwFound = '';
+        var uwOver = /^(.+?)\s+(hourly(?: range)?|fixed[- ]price)$/i.exec(uwPiece);
+        var uwLabelled = /^(hourly|fixed[- ]price|(?:est(?:imated)?\.? )?budget)\s*:\s*(.*)$/i.exec(uwPiece);
+        if (UW_RATE.test(uwPiece)) {
+          uwKind = uwPiece;
+          for (var back = Math.min(3, ui); back >= 1 && !uwFound; back--) uwFound = uwRateOf(uwPieces.slice(ui - back, ui).join(' '));
+        } else if (uwOver && uwRateOf(uwOver[1])) {
+          uwKind = uwOver[2];
+          uwFound = uwRateOf(uwOver[1]);
+        } else if (uwLabelled) {
+          uwKind = uwLabelled[1];
+          uwFound = uwRateOf(uwLabelled[2]);
+          for (var ahead = 1; ahead <= 3 && !uwLabelled[2] && !uwFound; ahead++) uwFound = uwRateOf(uwPieces.slice(ui + 1, ui + 1 + ahead).join(' '));
+        }
+        if (uwFound) job.salary = uwFound.replace(/(\d)\.00(?!\d)/g, '$1') + (/^hourly/i.test(uwKind) ? ' /hr' : ' fixed price');
+      }
+      for (var uj = 0; uj < uwPieces.length && !job.workSetup; uj++) {
+        if (/^(remote|on-?site|hybrid)(?: job| work)?$/i.test(uwPieces[uj])) job.workSetup = uwPieces[uj];
+      }
+    }
+    /* a public job page's tab: "<title> - Freelance Job in <category> - … - Upwork" */
+    var uwNamed = /^(.*?)\s+-\s+Freelance Job in\b/i.exec(meta('og:title') || d.title);
+    if (uwNamed) fb.title = uwNamed[1];
   }
 
   /* schema.org JobPosting (JSON-LD): most company career pages and ATSs have it */
@@ -374,6 +489,15 @@ function trackJobBookmarklet_(clicked) {
 
   var desc = descEl ? (descEl.innerText || descEl.textContent || '') :
     (ld && ld.description ? String(ld.description).replace(/<\/(p|li|div|h\d)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>|&nbsp;/g, ' ') : '');
+  if (descEl) {
+    /* not its "Summary" label, or the "more" button of a description cut short */
+    var toggles = descEl.querySelectorAll('button, [role="button"]');
+    var toggle = toggles.length ? text(toggles[toggles.length - 1]) : '';
+    desc = desc.replace(/^\s*summary[^\S\n]*\n/i, '');
+    if (/^(?:show |see |read )?(?:more|less)$/i.test(toggle)) desc = desc.replace(/\s*\b(?:show |see |read )?(?:more|less)\s*$/i, '');
+  }
+  /* the posting's own text, kept with the job to read later (Job.js tidies and caps it) */
+  if (desc) job.description = desc.slice(0, 40000);
   job.emails = (desc.match(/[A-Z0-9._%+-]+@[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,24}/gi) || []).slice(0, 5);
   /* Neither the page's salary field nor its data states one (an estimate doesn't count): a labelled
      salary in this job's description */

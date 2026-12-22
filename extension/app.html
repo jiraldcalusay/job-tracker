@@ -96,6 +96,30 @@
                     Allow
                 </button>
             </div>
+            <!-- a job's status set to Offer: a rating or a tip, asked now and then (app.js, offerAsk) -->
+            <div class="alert ok update-bar" id="offerBar" role="status" hidden>
+                <i data-icon="star"></i>
+                <span class="alert-text" id="offerText"></span>
+                <button type="button" class="btn btn-ghost" id="offerNotNow">
+                    Not now
+                </button>
+                <a
+                    class="btn btn-secondary"
+                    id="offerTip"
+                    target="_blank"
+                    rel="noopener"
+                    hidden
+                    ><i data-icon="heart"></i>Leave a tip</a
+                >
+                <a
+                    class="btn btn-primary"
+                    id="offerRate"
+                    target="_blank"
+                    rel="noopener"
+                    hidden
+                    >Rate Jobsave</a
+                >
+            </div>
             <div class="toolbar">
                 <label class="search">
                     <i data-icon="search"></i>
@@ -529,6 +553,52 @@
             </div>
         </dialog>
 
+        <!-- a job's posting, and (with writing set up) what's written for it: app.js, openDetails -->
+        <dialog
+            id="detailsDialog"
+            class="settings-dialog details-dialog"
+            aria-labelledby="detailsTitle"
+        >
+            <div class="dialog-head settings-head">
+                <h2 id="detailsTitle">Job details</h2>
+                <p id="detailsSub"></p>
+                <button
+                    type="button"
+                    class="icon-btn dialog-x"
+                    data-close
+                    aria-label="Close"
+                >
+                    <i data-icon="x"></i>
+                </button>
+            </div>
+            <div class="settings-layout">
+                <nav class="settings-nav" aria-label="Job details sections">
+                    <button type="button" data-pane="posting">
+                        <i data-icon="fileText"></i>Posting
+                    </button>
+                    <button type="button" data-pane="letter" data-ai hidden>
+                        <i data-icon="notes"></i>Cover letter
+                    </button>
+                    <button type="button" data-pane="prep" data-ai hidden>
+                        <i data-icon="messages"></i>Interview prep
+                    </button>
+                    <button type="button" data-pane="followUp" data-ai hidden>
+                        <i data-icon="mail"></i>Follow-up email
+                    </button>
+                    <button type="button" data-pane="thankYou" data-ai hidden>
+                        <i data-icon="heart"></i>Thank-you email
+                    </button>
+                    <button type="button" data-pane="answers" data-ai hidden>
+                        <i data-icon="pencil"></i>Form answers
+                    </button>
+                </nav>
+                <div
+                    class="settings-pane settings details-pane"
+                    id="detailsPane"
+                ></div>
+            </div>
+        </dialog>
+
         <dialog
             id="settingsDialog"
             class="settings-dialog"
@@ -550,6 +620,9 @@
                 <nav class="settings-nav" aria-label="Settings sections">
                     <button type="button" data-pane="account">
                         <i data-icon="user"></i>Account
+                    </button>
+                    <button type="button" data-pane="resume" hidden>
+                        <i data-icon="fileText"></i>Resume
                     </button>
                     <button type="button" data-pane="appearance">
                         <i data-icon="palette"></i>Appearance
@@ -579,6 +652,57 @@
                             id="accountBox"
                             aria-live="polite"
                         ></div>
+                        <div class="credits" id="creditsBox" hidden></div>
+                    </section>
+                    <section
+                        data-pane="resume"
+                        aria-labelledby="paneResume"
+                        hidden
+                    >
+                        <h3 id="paneResume">Resume</h3>
+                        <p class="desc">
+                            Jobsave writes cover letters, emails, interview
+                            notes and form answers from your resume and each
+                            job&rsquo;s posting. Your resume stays in this
+                            browser: it isn&rsquo;t saved to your account, and
+                            it&rsquo;s sent only when you ask for something to
+                            be written.
+                        </p>
+                        <div class="resume-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="resumeUpload"
+                            >
+                                <i data-icon="upload"></i>Upload a file
+                            </button>
+                            <span class="resume-file" id="resumeFile"></span>
+                            <button
+                                type="button"
+                                class="btn btn-ghost"
+                                id="resumeRemove"
+                                hidden
+                            >
+                                Remove
+                            </button>
+                            <input
+                                type="file"
+                                id="resumeInput"
+                                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                                hidden
+                            />
+                        </div>
+                        <label class="sr-only" for="resumeText"
+                            >Your resume</label
+                        >
+                        <textarea
+                            class="input resume-text"
+                            id="resumeText"
+                            rows="12"
+                            spellcheck="false"
+                            placeholder="Upload a PDF or Word file, or paste your resume here."
+                        ></textarea>
+                        <p class="fine" id="resumeNote" aria-live="polite"></p>
                     </section>
                     <section
                         data-pane="appearance"
@@ -726,6 +850,7 @@
         <script src="job.js"></script>
         <script src="store.js"></script>
         <script src="cloud-config.js"></script>
+        <script src="writing.js"></script>
         <script src="toast.js"></script>
         <script src="links.js"></script>
         <script src="export.js"></script>

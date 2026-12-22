@@ -525,6 +525,51 @@ dialog.settings-dialog[open] { display: flex; flex-direction: column; }
 .note { display: flex; gap: 10px; padding: 11px 12px; border-radius: 9px; background: var(--subtle); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
 .note .icon { margin-top: 1px; color: var(--text-3); }
 .note p { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.settings .fine { margin: 8px 0 0; font-size: 12.5px; color: var(--text-3); }
+.link-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
+.link-btn:hover { color: var(--text); text-decoration-color: currentColor; }
+.text-link { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.text-link:hover { color: var(--text); text-decoration-color: currentColor; }
+.text-link .icon { width: 13px; height: 13px; }
+/* Settings > Account: credits for writing, and packs to buy */
+.credits { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.credits-count { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: var(--text); }
+.packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; max-width: 460px; }
+.pack {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--border-strong);
+  border-radius: 9px; background: var(--surface); color: var(--text-2); font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.pack b { font-size: 15px; font-weight: 600; color: var(--text); }
+.pack:hover:not(:disabled) { background: var(--hover); }
+.pack:disabled { opacity: 0.6; cursor: default; }
+.pack:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+.pack-group { margin: 16px 0 8px; font-size: 13px; font-weight: 500; color: var(--text); }
+/* Settings > Resume */
+.resume-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+.resume-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-2); }
+.resume-text { min-height: 240px; font-size: 13.5px; }
+/* Job details (openDetails in app.js): Settings' layout, with the job's company and status under its title */
+dialog.details-dialog { width: min(920px, calc(100vw - 32px)); height: min(700px, calc(100vh - 48px)); }
+.details-dialog .settings-head p { margin: 2px 0 0; padding-right: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.details-dialog .settings-head h2 { padding-right: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* without writing set up there's only the posting: no sidebar */
+.details-dialog.posting-only .settings-layout { grid-template-columns: minmax(0, 1fr); }
+.details-dialog.posting-only .settings-nav { display: none; }
+.details-pane .desc { max-width: 640px; }
+.posting-text, .writing-text { min-height: 300px; font-size: 14px; line-height: 1.55; }
+.answer-text { min-height: 110px; font-size: 14px; line-height: 1.55; }
+.writing-form { display: grid; gap: 12px; max-width: 640px; margin: 4px 0 12px; }
+.writing-form.again { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.writing-form .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+.writing-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
+.writing-meta { font-size: 12.5px; color: var(--text-3); }
+.details-pane .alert { margin-top: 12px; }
+.note.gate { align-items: center; max-width: 640px; }
+.note.gate p { flex: 1; }
+.note.gate .btn { flex: none; }
+.answer-item { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.answer-item h4 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; color: var(--text); }
 
 @media (max-width: 900px) {
   .ways { grid-template-columns: 1fr; }

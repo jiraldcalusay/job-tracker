@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · Jobsave</title>
-<meta name="description" content="What the Jobsave browser extension reads, what it keeps and where, and what happens when you sign in.">
+<meta name="description" content="What the Jobsave browser extension reads, what it keeps and where, what happens when you sign in, and what is sent when Jobsave writes for you.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
@@ -40,7 +40,7 @@
 
 <main id="main" class="wrap policy">
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated <time datetime="2026-12-12">December 12, 2026</time></p>
+  <p class="updated">Last updated <time datetime="2026-12-22">December 22, 2026</time></p>
   <p class="lede">Jobsave is a browser extension for Chrome and Edge that saves the jobs you apply to. This page explains what it reads, what it keeps and where, and who else can see it.</p>
 
   <section class="short" aria-labelledby="short-title">
@@ -49,6 +49,7 @@
       <li>Your list is kept in your browser, on your computer. Nothing leaves it unless you sign in.</li>
       <li>Jobsave reads a job page only when you click Apply on a job site, or ask it to add the job.</li>
       <li>If you sign in with Google, your list is copied to your Jobsave account so you can open it on other computers. You can delete the account at any time.</li>
+      <li>If you ask Jobsave to write something, such as a cover letter, your resume (without your contact details) and the job’s posting are sent to Anthropic’s Claude to write it. Nothing written is kept on Jobsave’s server.</li>
       <li>No ads, no analytics, no tracking. Your data is never sold.</li>
     </ul>
   </section>
@@ -57,7 +58,7 @@
   <ul>
     <li><strong>On job sites.</strong> On the sites it works with (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, and career pages run by Greenhouse, Lever, Workday, SmartRecruiters, Workable and Ashby), Jobsave watches for your clicks on an Apply button. When you click one, it reads that job’s details from the page: the company, job title, salary, location, work setup (on-site, remote or hybrid), job type, the job’s link and, if the posting gives one, a contact email.</li>
     <li><strong>On any other page,</strong> it reads the job only when you ask it to: from the right-click menu, the toolbar button or the <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> shortcut.</li>
-    <li>It reads a job’s description only to find the salary and work setup. The description itself isn’t saved.</li>
+    <li>It also reads the job’s description, the posting’s text: to find the salary and work setup, and to keep it with the job, so you can read it after the posting is taken down. You can change or delete it in the job’s details.</li>
     <li>It doesn’t read other pages, keep your browsing history, or read what you type into application forms.</li>
   </ul>
 
@@ -66,7 +67,8 @@
 
   <h2 id="keeps">What Jobsave keeps, and where</h2>
   <ul>
-    <li><strong>Your list:</strong> the jobs you save, with the details above and whatever you add yourself, such as each job’s status, dates, contact person and notes, your favorites, your sheets and the jobs in your trash. It’s kept in your browser’s storage for extensions, on your computer.</li>
+    <li><strong>Your list:</strong> the jobs you save, with the details above (the posting’s text included) and whatever you add yourself, such as each job’s status, dates, contact person and notes, your favorites, your sheets and the jobs in your trash, and what Jobsave writes for a job (see below). It’s kept in your browser’s storage for extensions, on your computer.</li>
+    <li><strong>Your resume,</strong> if you add one for writing, is kept in the same storage. It isn’t copied to your account.</li>
     <li><strong>Your settings,</strong> such as the theme and the status for new jobs, are kept in your browser’s synced storage. If you use your browser’s own sync, the browser may copy these settings, but not your list, to your other computers.</li>
     <li><strong>For a short time:</strong> jobs you copy, so you can paste them into another sheet, and a one-time code while you sign in. These stay in memory and are gone when you close the browser.</li>
   </ul>
@@ -76,19 +78,33 @@
   <p>Signing in is optional. It keeps your list in a Jobsave account, so you can see it on any computer where you sign in.</p>
   <ul>
     <li>You sign in with your Google account, on Google’s own page. Google gives Jobsave’s account service your email address and basic profile (your name and picture). Jobsave itself uses only your email address, to show which account you’re signed in to, and the account’s ID.</li>
-    <li>Your jobs and the names of your sheets are copied to the account database, which <a href="https://supabase.com/privacy">Supabase</a> runs for Jobsave, along with sign-in. They travel over an encrypted connection, and each account can read and change only its own jobs.</li>
+    <li>Your jobs (with their postings and what was written for them) and the names of your sheets are copied to the account database, which <a href="https://supabase.com/privacy">Supabase</a> runs for Jobsave, along with sign-in. They travel over an encrypted connection, and each account can read and change only its own jobs.</li>
     <li>While you’re signed in, Jobsave keeps the copies in step every few minutes and soon after each change.</li>
     <li>When you delete a job for good, its details are removed from the account. Only its ID and the time it was deleted stay, so your other computers remove it too.</li>
     <li>Signing out stops the copying. The jobs in your browser stay.</li>
-    <li><strong>Delete account,</strong> in Settings, under Account, deletes your account, including your email address, and every job in it. The jobs in your browser stay until you delete them or remove the extension.</li>
+    <li><strong>Delete account,</strong> in Settings, under Account, deletes your account, including your email address, every job in it and your credits. Records of payments stay for the accounts, without your account or email address. The jobs in your browser stay until you delete them or remove the extension.</li>
     <li>Supabase keeps short-term technical logs, such as IP addresses and the times of requests, to run and protect its service.</li>
     <li>The developer can reach the account database to run it and fix problems. Your jobs are looked at only with your permission (when you ask for help, for example), to keep the service secure, or when the law requires it.</li>
   </ul>
 
+  <h2 id="writing">If you ask Jobsave to write</h2>
+  <p>Jobsave can write a cover letter, interview notes, a follow-up or thank-you email, or an answer to a question on an application form, for a job in your list. This is optional, needs you to sign in and uses credits: your first few are free.</p>
+  <ul>
+    <li><strong>What’s sent, and only when you click Write:</strong> your resume, after Jobsave has left out the personal details it finds (email addresses, phone numbers, home address, age, birthday, civil status, religion, height, weight, ID numbers and family details); the job’s title, company, location, work setup, salary, status, dates, contact person and posting; and what you type for it, such as a note, the interviewer’s name or a form’s question.</li>
+    <li>They go over an encrypted connection to Jobsave’s server, which <a href="https://supabase.com/privacy">Supabase</a> runs, and from there to <a href="https://www.anthropic.com/legal/privacy">Anthropic</a>, whose model Claude writes the text. The text comes back to your browser and is kept with the job.</li>
+    <li><strong>A resume in PDF</strong> is sent the same way to be read, and Claude is asked to leave out the same personal details. Word and text files are read in your browser.</li>
+    <li><strong>Jobsave’s server keeps none of it:</strong> not your resume, the posting, or what was written. It keeps your balance of credits and, for each use, what kind it was, the credits it took, whether it worked, the model and its size in tokens, to see what writing costs.</li>
+    <li><strong>Anthropic</strong> uses what’s sent only to write the text, keeps it for at most 30 days (longer only if its safety systems flag it, or the law requires it), and doesn’t use it to train its models.</li>
+    <li>Your Google account details aren’t sent to Anthropic.</li>
+  </ul>
+
+  <h3>Buying credits</h3>
+  <p>Credits are paid for on a payment page run by <a href="https://www.paymongo.com/privacy">PayMongo</a> (in the Philippines) or <a href="https://freemius.com/privacy/">Freemius</a> (elsewhere, in US dollars). Your card, e-wallet and billing details go to them, not to Jobsave. Jobsave’s server keeps a record of each payment: which provider, its reference, the pack, the amount, your account and, for Freemius, the email address you paid with, which is how it finds your account. For a Freemius payment, the payment page is opened with your account’s email address filled in. If you delete your account, the records stay for the accounts, without your account or email address.</p>
+
   <h2 id="never">What Jobsave doesn’t do</h2>
   <ul>
     <li>No ads, analytics, tracking or cookies, in the extension or on this website.</li>
-    <li>Your data is never sold or given to anyone else, and it’s used only to keep your list of jobs: never for advertising, and never to judge creditworthiness or for lending.</li>
+    <li>Your data is never sold, and it’s shared only with the services that run Jobsave for you: Supabase, Anthropic when you ask for something to be written, and PayMongo or Freemius when you buy credits. It’s used only to keep your list of jobs and write what you ask for: never for advertising, and never to judge creditworthiness or for lending.</li>
     <li>No remote code. Everything Jobsave runs comes in the package you install.</li>
   </ul>
   <!-- The Chrome Web Store’s affirmative statement for Limited Use, word for word as its policy gives it. -->
@@ -97,7 +113,8 @@
   <h2 id="choices">Your choices</h2>
   <ul>
     <li>Download your list as a CSV or Excel file at any time, from Export.</li>
-    <li>Edit or delete any job. Jobs you delete go to the trash first, and you can delete them for good from there.</li>
+    <li>Edit or delete any job, its posting’s text and anything written for it. Jobs you delete go to the trash first, and you can delete them for good from there.</li>
+    <li>Remove your resume in Settings, under Resume.</li>
     <li>Sign out, or delete your account, in Settings, under Account.</li>
     <li>Turn off the card on other sites in Settings, under Confirmation card.</li>
     <li>Remove the extension to delete everything it keeps in your browser.</li>

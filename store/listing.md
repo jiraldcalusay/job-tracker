@@ -1,15 +1,17 @@
 # Jobsave in the Chrome Web Store
 
-What goes into each part of the Chrome Web Store dashboard for Jobsave 1.19.0, ready to paste. The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
+What goes into each part of the Chrome Web Store dashboard for Jobsave 1.20.0, the first release, with writing turned off (its server isn't deployed yet), ready to paste. The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
 
-Redraw the pictures with `node design/store/render.mjs` after the extension's look changes, and build the package with `npm run package`.
+Redraw the pictures with `node design/store/render.mjs` after the extension's look changes, and build the package with `npm run package -- --no-ai` (plain `npm run package` once the writing server is deployed).
 
 ## Before you submit
 
-1. **Turn on GitHub Pages** (the repository's Settings > Pages: branch `main`, folder `/docs`), so the privacy policy below opens. Reviewers check it.
-2. **Fill in the publisher account** (dashboard > Account): a display name such as Jobsave, and a contact email, which is shown on the listing. Declare yourself a **non-trader** while Jobsave is free; switch to trader before selling Pro.
-3. **Build the package:** `npm run package` writes `dist/jobsave-1.19.0.zip`. Upload that file under Package.
-4. **Move your own jobs across after the store version is installed.** It gets a new extension ID, so it starts with an empty list. Either sign in to your account in both (the store version pulls the list down), or use Export > Download CSV in the unpacked Jobsave and Import CSV in the store one. Then turn the unpacked one off in `chrome://extensions`: with both on, every Apply is saved twice, once in each list.
+1. **Check that the privacy policy opens:** https://jiraldcalusay.github.io/job-tracker/privacy.html, dated December 22, 2026 (the one that says postings are kept). Reviewers check it. GitHub Pages is on (branch `main`, folder `/docs`) and shows what's pushed to `main`.
+2. **Turn off email sign-in** in Supabase (Authentication > Sign In / Providers > Email), so accounts are made only with Google, as the listing and the privacy policy say.
+3. **Sign in with Google once yourself** in the unpacked Jobsave (Settings > Account), and check that your jobs arrive in Supabase's Table Editor (table `jobs`). It hasn't been tried against the real project yet.
+4. **Fill in the publisher account** (dashboard > Account): a display name such as Jobsave, and a contact email, which is shown on the listing. Declare yourself a **non-trader** while Jobsave is free; switch to trader before selling anything.
+5. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.20.0.zip`, with writing off in the zip only (`extension/` keeps `ai: true`). Upload that file under Package. Plain `npm run package` refuses while the writing server isn't deployed.
+6. **Move your own jobs across after the store version is installed.** It gets a new extension ID, so it starts with an empty list. First use Export > Download CSV in the unpacked Jobsave, as a backup. Then either sign in to your account in both (the store version pulls the list down), or use Import CSV in the store one. Once your jobs show there, turn the unpacked one off in `chrome://extensions` (off, not removed, until you're sure): with both on, every Apply is saved twice, once in each list.
 
 ## Store listing tab
 
@@ -44,6 +46,7 @@ Your list
 • Move, resize and hide columns
 • Up to three sheets, for example one for jobs at home and one for jobs abroad
 • Deleted jobs go to a trash, so you can restore them
+• Keeps each job's posting, so you can read it after it's taken down
 • Light and dark themes
 
 Take it anywhere
@@ -96,7 +99,7 @@ No promo video.
 ### Single purpose
 
 ```text
-Jobsave keeps a list of the jobs a user applies to. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup and link) to a list in the browser, where the user can edit, organize and export it.
+Jobsave keeps a list of the jobs a user applies to. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it.
 ```
 
 ### Permission justifications
@@ -140,7 +143,7 @@ Keeps the user's job list, sheets and table layout in chrome.storage.local, and 
 **unlimitedStorage**
 
 ```text
-A job search can mean hundreds of saved jobs, each with notes, kept for months. chrome.storage.local is otherwise limited to 10 MB; reaching it would make saving new jobs fail.
+A job search can mean hundreds of saved jobs, each with its posting's text (up to 12,000 characters) and notes, kept for months. chrome.storage.local is otherwise limited to 10 MB; reaching it would make saving new jobs fail.
 ```
 
 **Host permissions** (the 19 job-site patterns, and the optional all-sites access)
@@ -163,7 +166,7 @@ The store asks you to declare data Jobsave handles even when it stays on the com
 | --- | --- | --- |
 | Personally identifiable information | Yes | The sign-in email address, and the contact names and emails the user saves with a job (some come from the posting). |
 | Authentication information | Yes | The sign-in session (access and refresh tokens), kept in the browser and sent to the account server. |
-| Website content | Yes | The job details read from job pages: company, title, salary, location, work setup, link. |
+| Website content | Yes | The job details read from job pages: company, title, salary, location, work setup, link, and the posting's text, kept with each job. |
 | User activity | Yes | On job sites, Jobsave listens for clicks to notice an Apply button. |
 | Web history | No | Jobsave keeps the links of jobs the user saves, not a list of pages they visit. This is a judgement call: tick it if you'd rather declare too much. |
 | Health, Financial and payment, Personal communications, Location | No | None handled. A job's salary and location are about the job, not the user. |
@@ -180,7 +183,7 @@ Tick all three certifications:
 https://jiraldcalusay.github.io/job-tracker/privacy.html
 ```
 
-It's `docs/privacy.html`, and it holds the Limited Use statement the store asks for, word for word.
+It's `docs/privacy.html`, and it holds the Limited Use statement the store asks for, word for word. It already describes writing and buying credits, which this release doesn't have: a policy may say more than the item does, never less.
 
 ## Distribution tab
 
@@ -210,3 +213,79 @@ The 19 job-site permissions and the optional access to all sites may send Jobsav
 ## Microsoft Edge Add-ons
 
 Registering in Partner Center is free. Upload the same zip, and reuse the description, privacy policy and pictures above. Partner Center asks for its own logo and image sizes, so check them there; `extension/icons/logo-512.png` is the logo at 512 x 512 if it needs a larger one.
+
+## When writing is turned on (writing and credits)
+
+Everything above is for 1.20.0 with writing off. Once the writing server is deployed, the next version (1.21.0) turns it on: cover letters and the rest, for credits. Change these then, and leave the rest as it is.
+
+### Before you submit the version with writing
+
+1. Deploy the writing server (README, "Writing with AI"), and raise `version` in `extension/manifest.json`. `extension/cloud-config.js` already has `ai: true`.
+2. Before turning payments on, switch the publisher account to **trader** (dashboard > Account). A trader's name, address, phone and email are shown on the listing.
+3. `npm run package` writes `dist/jobsave-<version>.zip` with writing on. It checks that the writing server answers first.
+
+The privacy policy already describes writing and buying credits, and `docs/thanks.html` (where payment pages send buyers back) is up.
+
+### Description
+
+Replace the line "Jobsave is free." with this block:
+
+```text
+Write with your resume (optional)
+• A cover letter for any job in your list, written from your resume and the job's posting
+• Interview prep: the questions you're likely to be asked, and how to answer them from your experience
+• Follow-up and thank-you emails, and answers to the questions on application forms
+
+Jobsave is free. Writing uses credits: your first three are free, and more can be bought with GCash, Maya or a card.
+```
+
+And in "Private by default", after "unless you sign in.", add:
+
+```text
+When you ask Jobsave to write, your resume (without your contact details) and the job's posting are sent to Anthropic's Claude to write it; Jobsave's server keeps neither.
+```
+
+### Single purpose
+
+```text
+Jobsave keeps a list of the jobs a user applies to and helps with those applications. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it. If the user asks, it writes a cover letter, interview notes, an email or a form answer for a job in that list, from the user's resume.
+```
+
+### Data usage
+
+| Data type | Tick? | Why |
+| --- | --- | --- |
+| Personally identifiable information | Yes | As before, and the resume the user adds (kept in the browser, sent to the writing server only when they ask for something to be written). |
+| Authentication information | Yes | As before. |
+| Website content | Yes | As before. |
+| User activity | Yes | As before. |
+| Financial and payment information | Yes, once payments are on | The server keeps a record of each payment (provider, reference, pack, amount): payment history. Card and e-wallet details go to PayMongo or Freemius, never to Jobsave. |
+| Personal communications | No | Jobsave writes emails for the user to send, but doesn't read their emails or messages. A judgement call, like Web history. |
+
+The three certifications stay ticked: sending text to Anthropic to write what the user asked for is part of the single purpose.
+
+### Remote code
+
+Still **No**: the writing server returns plain text, never code.
+
+### Distribution
+
+- **Payments:** say the item contains in-app purchases (credits, bought on PayMongo's or Freemius's page), once payments are on.
+
+### Test instructions
+
+Add this to the end:
+
+```text
+Writing (optional, needs a Google sign-in; new accounts get three free credits):
+1. Open Jobsave, then Settings > Account > Sign in with Google.
+2. Settings > Resume: paste the sample resume below.
+3. Save a job with Apply (step 2 above), or add one with Add manually and paste any job posting into its Job details > Posting.
+4. Right-click the job's row > Write a cover letter > Write a cover letter. The letter appears in under a minute and is kept with the job.
+
+Sample resume:
+Ana Reyes, Quezon City
+Experience: Frontend Developer, Example Corp, 2022 to now. Built the customer dashboard in React and TypeScript, and cut its load time by half.
+Education: BS Computer Science, Example State University, 2022.
+Skills: React, TypeScript, CSS, accessibility testing.
+```

@@ -81,6 +81,16 @@
         allSites: false /* access to all sites granted, for the card (see readSiteAccess) */,
         siteAsk: null /* the first ask for it (JT_SITE_ASK_KEY) */,
         siteAskOpen: false /* offered from the notification: show the bar even if answered before */,
+        details: null /* the job whose details are open: { id, pane, busy, error, notes, ... } (openDetails) */,
+        ai: {
+            signedIn: false,
+            credits: null /* from the server's "status", once asked */,
+            costs: JT_AI_COSTS,
+            packs: [],
+            loaded: false,
+            paying: null /* the balance when a payment page opened (checkPaid) */,
+        },
+        resume: null /* { text, name, at } (JT_RESUME_KEY, writing.js) */,
     };
     const WIDTHS = {
         company: 230,
@@ -2027,6 +2037,12 @@
         if (job && value !== ed.original) {
             try {
                 await jtUpdateJob(ed.id, { [ed.f.key]: value });
+                if (
+                    ed.f.key === "status" &&
+                    jtToneOf(value) === "offer" &&
+                    jtToneOf(ed.original) !== "offer"
+                )
+                    offerAsk().catch(() => {});
             } catch (err) {
                 toast(err.message, { error: true });
             }
@@ -2935,8 +2951,18 @@
         const others = trash
             ? []
             : state.sheets.list.filter((s) => s.id !== state.sheets.active);
+        const one = ids.length === 1 && !trash;
         showRowMenu(
             [
+                one ? ["fileText", "Job details", () => openDetails(job.id)] : null,
+                one && jtAiReady()
+                    ? [
+                          "sparkles",
+                          "Write a cover letter",
+                          () => openDetails(job.id, "letter"),
+                      ]
+                    : null,
+                one ? "sep" : null,
                 [
                     "copy",
                     "Copy" + rows,
@@ -3553,6 +3579,28 @@
                   h("span", { class: "alert-text" }, problem),
               )
             : null;
+        /* jobs over the account's 100 kB a job: kept here, not saved there until they're shorter */
+        const big = (st.tooBig || [])
+            .map((id) => state.all.find((j) => j.id === id))
+            .filter(Boolean);
+        const tooBig = big.length
+            ? h(
+                  "div",
+                  { class: "alert warn", role: "status" },
+                  icon("alert"),
+                  h(
+                      "span",
+                      { class: "alert-text" },
+                      big.length === 1
+                          ? describe(big[0]) +
+                                " is too long to save to your account. Shorten its notes, or its posting in Job details, and it will be saved."
+                          : big.length +
+                                " jobs are too long to save to your account, such as " +
+                                describe(big[0]) +
+                                ". Shorten their notes, or their postings in Job details, and they will be saved.",
+                  ),
+              )
+            : null;
         const button = (id, cls, label, run, ...kids) =>
             h(
                 "button",
@@ -3620,6 +3668,7 @@
                     ),
                 ),
                 ...(alert ? [alert] : []),
+                ...(tooBig ? [tooBig] : []),
                 accountDeleteRow(st),
             );
             note =
@@ -3629,6 +3678,8 @@
                 "). Signing out keeps them here.";
         }
         $("#dataNote").textContent = note;
+        state.ai.signedIn = !!st.signedIn;
+        drawCredits();
     }
 
     /** Google's colored "G", as Google asks sign-in buttons to show it. */
@@ -3780,10 +3831,22 @@
     function openSettings() {
         const s = state.settings;
         state.confirmDeleteAccount = false;
+        const ai = jtAiReady();
+        $('#settingsDialog .settings-nav [data-pane="resume"]').hidden = !ai;
+        if (state.settingsPane === "resume" && !ai) state.settingsPane = "";
         showSettingsPane(
             state.settingsPane || (cloudReady() ? "account" : "appearance"),
         );
         renderAccount();
+        if (ai) {
+            renderResume();
+            refreshSignIn()
+                .then((inside) => {
+                    drawCredits();
+                    if (inside) return refreshCredits();
+                })
+                .catch(() => {});
+        }
         renderThemes();
         $("#setAuto").checked = !!s.autoOnApply;
         renderCardStyles();
@@ -4265,6 +4328,7 @@
         }
         if (area !== "local") return;
         if (changes.cloudStatus && $("#settingsDialog").open) renderAccount();
+        if (changes[JT_RESUME_KEY]) syncResume().catch(() => {});
         if (changes[JT_SITE_ASK_KEY]) readSiteAccess().catch(() => {});
         if (changes[JT_FILES_KEY]) checkForUpdate().catch(() => {});
         if (changes[LAYOUT_KEY] && !state.dragging) {
@@ -4311,11 +4375,964 @@
             }
         });
         if (touched) state.all.sort(jtNewestFirst);
+        /* the job whose details are open was deleted (Delete forever, or on another computer) */
+        if (touched && state.details && !detailsJob() && $("#detailsDialog").open)
+            $("#detailsDialog").close();
+        else if (
+            state.details &&
+            changes[JT_PREFIX + state.details.id] &&
+            $("#detailsDialog").open
+        ) {
+            /* changed in another tab: its heading, and a section waiting for its posting (nothing is typed there) */
+            renderDetailsHead(detailsJob());
+            if ($("#detailsPane .note.gate")) renderDetailsPane();
+        }
         if (moved !== null) sheetsChanged(moved);
         else if (touched) {
             pickSheet();
             queueRender();
         }
+    }
+
+    /* ---------------------------------------------- job details and writing */
+
+    /*
+     * Job details (the row menu, the card's Cover letter): the posting's text, kept with the job,
+     * and with writing set up (writing.js, jtAiReady) what Jobsave's server writes for the job from
+     * the user's resume. A section is drawn when it's shown, and again when writing ends; typing
+     * in it saves the text (saveSoon) without drawing it again.
+     */
+    const WRITING = {
+        letter: {
+            label: "Cover letter",
+            button: "Write a cover letter",
+            about: "A cover letter for this job, written from your resume and the posting. Read it before you send it: it says only what your resume says.",
+            note: "Anything to mention (optional)",
+            hint: "For example: I can start in January.",
+        },
+        prep: {
+            label: "Interview prep",
+            button: "Write interview prep",
+            about: "The questions this interviewer is likely to ask and how to answer them from your experience, gaps to be ready for, and questions to ask them.",
+            note: "Anything to focus on (optional)",
+            hint: "For example: a technical interview with the team lead.",
+        },
+        followUp: {
+            label: "Follow-up email",
+            button: "Write a follow-up email",
+            about: "A short, polite email asking about your application, for when a week or two has passed without a reply.",
+            note: "Anything to mention (optional)",
+            hint: "For example: I’m available to start right away.",
+        },
+        thankYou: {
+            label: "Thank-you email",
+            button: "Write a thank-you email",
+            about: "An email thanking the interviewer, to send within a day of the interview.",
+            note: "What you talked about (optional)",
+            hint: "For example: their new mobile app, and my work on a similar one.",
+        },
+    };
+    const DETAIL_PANES = ["posting", "letter", "prep", "followUp", "thankYou", "answers"];
+    const costOf = (kind) => (state.ai.costs || JT_AI_COSTS)[kind] || 1;
+    const detailsJob = () =>
+        (state.details && state.all.find((j) => j.id === state.details.id)) ||
+        null;
+    /* the resume as it's sent: without personal details */
+    const resumeText = () =>
+        state.resume && state.resume.text
+            ? jtResumeClean(state.resume.text).text
+            : "";
+
+    /** Open a job's details at a section: "posting" (the default), a kind of text, or "answers". */
+    async function openDetails(id, pane, tries = 0) {
+        const job = state.all.find((j) => j.id === id);
+        if (!job) {
+            /* just saved: it may not have arrived here yet */
+            if (tries < 10) setTimeout(() => openDetails(id, pane, tries + 1), 200);
+            return;
+        }
+        closeMenus();
+        flushDetails();
+        const ai = jtAiReady();
+        if (!ai || !DETAIL_PANES.includes(pane)) pane = "posting";
+        state.details = {
+            id,
+            pane,
+            busy: null,
+            error: null,
+            notes: {},
+            question: "",
+            interviewer: null,
+            timers: {},
+            pending: {},
+        };
+        $("#detailsDialog").classList.toggle("posting-only", !ai);
+        document
+            .querySelectorAll("#detailsDialog .settings-nav [data-ai]")
+            .forEach((b) => {
+                b.hidden = !ai;
+            });
+        renderDetailsHead(job);
+        if (ai) await refreshSignIn().catch(() => {});
+        if (!state.details || state.details.id !== id) return;
+        showDetailsPane(pane);
+        if (!$("#detailsDialog").open) $("#detailsDialog").showModal();
+        if (ai && state.ai.signedIn) refreshCredits().catch(() => {});
+    }
+
+    function renderDetailsHead(job) {
+        $("#detailsTitle").textContent = job.title || "Job details";
+        $("#detailsSub").textContent = [job.company, job.status]
+            .filter(Boolean)
+            .join(" · ");
+    }
+
+    function showDetailsPane(name) {
+        state.details.pane = name;
+        document
+            .querySelectorAll("#detailsDialog .settings-nav [data-pane]")
+            .forEach((b) =>
+                b.setAttribute("aria-current", String(b.dataset.pane === name)),
+            );
+        renderDetailsPane();
+        $("#detailsPane").scrollTop = 0;
+    }
+
+    function renderDetailsPane() {
+        const d = state.details;
+        const job = detailsJob();
+        if (!d || !job) return;
+        const parts =
+            d.pane === "posting"
+                ? postingPane(job)
+                : d.pane === "answers"
+                  ? answersPane(job)
+                  : writingPane(job, d.pane);
+        $("#detailsPane").replaceChildren(...parts.filter(Boolean));
+    }
+
+    /** Save typing half a second after it stops (and when the details close). */
+    function saveSoon(key, run) {
+        const d = state.details;
+        clearTimeout(d.timers[key]);
+        d.pending[key] = run;
+        d.timers[key] = setTimeout(() => {
+            delete d.timers[key];
+            delete d.pending[key];
+            run().catch((e) => toast(e.message, { error: true }));
+        }, 500);
+    }
+
+    function flushDetails() {
+        const d = state.details;
+        if (!d) return;
+        Object.keys(d.pending).forEach((key) => {
+            clearTimeout(d.timers[key]);
+            d.pending[key]().catch((e) => toast(e.message, { error: true }));
+        });
+        d.pending = {};
+        d.timers = {};
+    }
+
+    /* what a save changed, here at once (the storage change follows) */
+    function keepSaved(saved) {
+        const job = state.all.find((j) => j.id === saved.id);
+        if (!job) return;
+        ["description", "writing"].forEach((k) => {
+            if (saved[k] === undefined) delete job[k];
+            else job[k] = saved[k];
+        });
+    }
+
+    function postingPane(job) {
+        const box = h("textarea", {
+            class: "input posting-text",
+            id: "postingText",
+            rows: 16,
+            "aria-labelledby": "postingHead",
+            placeholder:
+                "Paste the job’s posting here: what the job involves, what it asks for and what it offers.",
+        });
+        box.value = job.description || "";
+        box.addEventListener("input", () =>
+            saveSoon("posting", async () =>
+                keepSaved(
+                    await jtUpdateJob(job.id, { description: box.value }),
+                ),
+            ),
+        );
+        return [
+            h("h3", { id: "postingHead" }, "Posting"),
+            isWebLink(job.link)
+                ? h(
+                      "p",
+                      { class: "desc" },
+                      h(
+                          "a",
+                          {
+                              class: "text-link",
+                              href: job.link,
+                              target: "_blank",
+                              rel: "noopener",
+                          },
+                          "Open the job’s page",
+                          icon("external"),
+                      ),
+                  )
+                : null,
+            box,
+            h(
+                "p",
+                { class: "fine" },
+                job.description
+                    ? "Kept with the job, so you can read it after the posting is taken down."
+                    : "Jobsave keeps a job’s posting when you click Apply. For this job, copy it from the job’s page and paste it here.",
+            ),
+        ];
+    }
+
+    /** What stops a text being written yet: a note and a button to fix it, or null. */
+    function writingGate(job, kind) {
+        const gate = (text, label, run) =>
+            h(
+                "div",
+                { class: "note gate" },
+                icon("info"),
+                h("p", {}, text),
+                h(
+                    "button",
+                    { type: "button", class: "btn btn-secondary", onclick: run },
+                    label,
+                ),
+            );
+        if (!state.ai.signedIn)
+            return gate(
+                "Sign in to your account to write with Jobsave. Your first few are free.",
+                "Sign in",
+                () => openSettingsAt("account"),
+            );
+        if (!resumeText())
+            return gate(
+                "Add your resume first: everything is written from it.",
+                "Add your resume",
+                () => openSettingsAt("resume"),
+            );
+        const needsPosting = ["letter", "prep", "answers"].includes(kind);
+        if (needsPosting && !String(job.description || "").trim())
+            return gate(
+                "Paste this job’s posting first: " +
+                    (kind === "letter" ? "the letter is" : "these are") +
+                    " written from it.",
+                "Go to Posting",
+                () => showDetailsPane("posting"),
+            );
+        return null;
+    }
+
+    function errorBox(err) {
+        return h(
+            "div",
+            { class: "alert err", role: "alert" },
+            icon("alert"),
+            h("span", { class: "alert-text" }, err.message),
+            err.code === "credits"
+                ? h(
+                      "button",
+                      {
+                          type: "button",
+                          class: "btn btn-secondary",
+                          onclick: () => openSettingsAt("account"),
+                      },
+                      "Buy credits",
+                  )
+                : null,
+        );
+    }
+
+    function creditsLine() {
+        const n = state.ai.credits;
+        const line = h("span", { class: "writing-meta", id: "creditsLine" });
+        if (n != null)
+            line.append(
+                plural(n, "credit") + " left · ",
+                h(
+                    "button",
+                    {
+                        type: "button",
+                        class: "link-btn",
+                        onclick: () => openSettingsAt("account"),
+                    },
+                    "Buy credits",
+                ),
+            );
+        return line;
+    }
+
+    function updateCreditsLine() {
+        const line = $("#creditsLine");
+        if (line) line.replaceWith(creditsLine());
+    }
+
+    function writeButton(kind, label, primary) {
+        const busy = state.details.busy === kind;
+        return h(
+            "button",
+            {
+                type: "button",
+                class: "btn " + (primary ? "btn-primary" : "btn-secondary"),
+                id: "writeBtn",
+                disabled: !!state.details.busy,
+                "aria-busy": busy ? "true" : null,
+                onclick: () => writeFor(kind),
+            },
+            icon("sparkles"),
+            busy ? "Writing…" : label,
+        );
+    }
+
+    function copyBar(text, what, at, ...more) {
+        return h(
+            "div",
+            { class: "writing-bar" },
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "btn btn-secondary",
+                    onclick: () => copyWriting(text(), what),
+                },
+                icon("copy"),
+                "Copy",
+            ),
+            ...more,
+            h(
+                "span",
+                { class: "writing-meta" },
+                at ? "Written " + savedWhen(at) : "",
+            ),
+        );
+    }
+
+    function writingPane(job, kind) {
+        const w = WRITING[kind];
+        const d = state.details;
+        const done = job.writing && job.writing[kind];
+        const parts = [
+            h(
+                "h3",
+                {},
+                w.label,
+                h("span", { class: "tag" }, plural(costOf(kind), "credit")),
+            ),
+            h("p", { class: "desc" }, w.about),
+        ];
+        const gate = writingGate(job, kind);
+        if (gate) return parts.concat(gate);
+        if (done) {
+            const box = h("textarea", {
+                class: "input writing-text",
+                id: "writingText",
+                rows: kind === "prep" ? 22 : 16,
+                "aria-label": w.label,
+            });
+            box.value = done.text;
+            box.addEventListener("input", () =>
+                saveSoon(kind, () => saveWriting(job.id, kind, box.value)),
+            );
+            parts.push(box, copyBar(() => box.value, w.label, done.at));
+        }
+        const note = h("textarea", {
+            class: "input",
+            id: "writeNote",
+            rows: 2,
+            maxlength: 600,
+            placeholder: w.hint,
+        });
+        note.value = d.notes[kind] || "";
+        note.addEventListener("input", () => {
+            d.notes[kind] = note.value;
+        });
+        const fields = [h("label", { class: "field" }, h("span", {}, w.note), note)];
+        if (kind === "thankYou") {
+            const who = h("input", {
+                class: "input",
+                id: "writeInterviewer",
+                maxlength: 120,
+                placeholder: "Their name",
+            });
+            who.value =
+                d.interviewer != null ? d.interviewer : job.contactPerson || "";
+            who.addEventListener("input", () => {
+                d.interviewer = who.value;
+            });
+            fields.unshift(
+                h("label", { class: "field" }, h("span", {}, "Interviewer"), who),
+            );
+        }
+        parts.push(
+            h("div", { class: "writing-form" + (done ? " again" : "") }, ...fields),
+            h(
+                "div",
+                { class: "writing-bar" },
+                writeButton(kind, done ? "Write it again" : w.button, !done),
+                creditsLine(),
+            ),
+        );
+        if (d.busy === kind)
+            parts.push(
+                h(
+                    "p",
+                    { class: "fine", role: "status" },
+                    "This takes up to a minute. You can keep using Jobsave meanwhile.",
+                ),
+            );
+        if (d.error && d.error.kind === kind) parts.push(errorBox(d.error));
+        return parts;
+    }
+
+    function answersPane(job) {
+        const d = state.details;
+        const parts = [
+            h(
+                "h3",
+                {},
+                "Form answers",
+                h("span", { class: "tag" }, plural(costOf("answer"), "credit") + " each"),
+            ),
+            h(
+                "p",
+                { class: "desc" },
+                "Application forms often ask questions such as “Why do you want to work here?” Paste one, and Jobsave answers it from your resume and the posting.",
+            ),
+        ];
+        const gate = writingGate(job, "answers");
+        if (gate) return parts.concat(gate);
+        const q = h("textarea", {
+            class: "input",
+            id: "answerQuestion",
+            rows: 3,
+            maxlength: 400,
+            placeholder: "Paste a question from the application form",
+        });
+        q.value = d.question || "";
+        q.addEventListener("input", () => {
+            d.question = q.value;
+        });
+        parts.push(
+            h(
+                "div",
+                { class: "writing-form" },
+                h("label", { class: "field" }, h("span", {}, "Question"), q),
+            ),
+            h(
+                "div",
+                { class: "writing-bar" },
+                writeButton("answer", "Write an answer", true),
+                creditsLine(),
+            ),
+        );
+        if (d.busy === "answer")
+            parts.push(
+                h(
+                    "p",
+                    { class: "fine", role: "status" },
+                    "This takes up to a minute. You can keep using Jobsave meanwhile.",
+                ),
+            );
+        if (d.error && d.error.kind === "answer") parts.push(errorBox(d.error));
+        const answers = (job.writing && job.writing.answers) || [];
+        answers.forEach((a) => {
+            const box = h("textarea", {
+                class: "input answer-text",
+                rows: 6,
+                "aria-label": "Answer to: " + a.q,
+            });
+            box.value = a.a;
+            box.addEventListener("input", () =>
+                saveSoon("answer " + a.at, () =>
+                    saveAnswer(job.id, a.at, box.value),
+                ),
+            );
+            parts.push(
+                h(
+                    "div",
+                    { class: "answer-item" },
+                    h("h4", {}, a.q),
+                    box,
+                    copyBar(
+                        () => box.value,
+                        "Answer",
+                        a.at,
+                        h(
+                            "button",
+                            {
+                                type: "button",
+                                class: "btn btn-ghost",
+                                onclick: () => deleteAnswer(job.id, a.at),
+                            },
+                            icon("trash"),
+                            "Delete",
+                        ),
+                    ),
+                ),
+            );
+        });
+        return parts;
+    }
+
+    /** The job's fields the server writes from. */
+    function writingJob(job) {
+        const out = {};
+        [
+            "title",
+            "company",
+            "location",
+            "workSetup",
+            "salary",
+            "status",
+            "dateApplied",
+            "interviewDate",
+            "contactPerson",
+            "description",
+        ].forEach((k) => {
+            if (job[k]) out[k] = job[k];
+        });
+        return out;
+    }
+
+    async function writeFor(kind) {
+        const d = state.details;
+        const job = detailsJob();
+        if (!d || !job || d.busy) return;
+        const id = job.id;
+        const input = { kind, resume: resumeText(), job: writingJob(job) };
+        if (kind === "answer") {
+            input.question = String(d.question || "").trim();
+            if (!input.question) {
+                const box = $("#answerQuestion");
+                if (box) box.focus();
+                return;
+            }
+        } else input.note = String(d.notes[kind] || "").trim();
+        if (kind === "thankYou")
+            input.interviewer = String(
+                d.interviewer != null ? d.interviewer : job.contactPerson || "",
+            ).trim();
+        d.busy = kind;
+        d.error = null;
+        renderDetailsPane();
+        const pane = kind === "answer" ? "answers" : kind;
+        let ok = false;
+        try {
+            const r = await jtAi("write", input);
+            state.ai.credits = r.credits;
+            const now = new Date().toISOString();
+            const fresh = await jtGetJob(id);
+            if (!fresh) throw new Error("That job was deleted.");
+            const writing = Object.assign({}, fresh.writing);
+            if (kind === "answer") {
+                writing.answers = [{ q: input.question, a: r.text, at: now }].concat(
+                    writing.answers || [],
+                );
+                d.question = "";
+            } else writing[kind] = { text: r.text, at: now };
+            keepSaved(await jtUpdateJob(id, { writing }));
+            ok = true;
+        } catch (e) {
+            if (typeof e.credits === "number") state.ai.credits = e.credits;
+            if (e.code === "signin") state.ai.signedIn = false;
+            d.error = { kind, message: e.message, code: e.code };
+        }
+        d.busy = null;
+        const open = state.details === d && $("#detailsDialog").open;
+        if (open && d.pane === pane) {
+            renderDetailsPane();
+            const box = $(kind === "answer" ? ".answer-text" : "#writingText");
+            if (ok && box) box.focus();
+        } else if (ok)
+            /* the details were closed, or another section opened, meanwhile */
+            toast(
+                (kind === "answer" ? "The answer" : WRITING[kind].label) +
+                    " for " +
+                    describe(job) +
+                    " is ready.",
+                { action: "Show", run: () => openDetails(id, pane) },
+            );
+        else if (open) renderDetailsPane();
+        else toast(d.error.message, { error: true });
+    }
+
+    async function saveWriting(id, kind, text) {
+        const job = await jtGetJob(id);
+        if (!job) return;
+        const writing = Object.assign({}, job.writing);
+        const before = writing[kind];
+        if (text.trim())
+            writing[kind] = {
+                text,
+                at: (before && before.at) || new Date().toISOString(),
+            };
+        else delete writing[kind];
+        keepSaved(await jtUpdateJob(id, { writing }));
+    }
+
+    async function saveAnswer(id, at, text) {
+        const job = await jtGetJob(id);
+        if (!job || !job.writing) return;
+        const writing = Object.assign({}, job.writing);
+        writing.answers = (writing.answers || []).map((a) =>
+            a.at === at ? Object.assign({}, a, { a: text }) : a,
+        );
+        keepSaved(await jtUpdateJob(id, { writing }));
+    }
+
+    async function deleteAnswer(id, at) {
+        const job = await jtGetJob(id);
+        if (!job || !job.writing) return;
+        const writing = Object.assign({}, job.writing);
+        writing.answers = (writing.answers || []).filter((a) => a.at !== at);
+        keepSaved(await jtUpdateJob(id, { writing }));
+        if (state.details && state.details.id === id) renderDetailsPane();
+        toast("Answer deleted.");
+    }
+
+    async function copyWriting(text, what) {
+        try {
+            await navigator.clipboard.writeText(text);
+            toast(what + " copied.");
+        } catch (e) {
+            toast("Couldn’t copy. Select the text and press Ctrl+C.", {
+                error: true,
+            });
+        }
+    }
+
+    /** Settings at a section (Account, Resume), over the job's details. */
+    function openSettingsAt(pane) {
+        state.settingsPane = pane;
+        openSettings();
+    }
+
+    /* ------------------------------------------------- credits and resume */
+
+    async function refreshSignIn() {
+        const st =
+            (await chrome.runtime.sendMessage({ type: "cloud-status" })) || {};
+        state.ai.signedIn = !!st.signedIn;
+        return state.ai.signedIn;
+    }
+
+    /** The balance, the prices and the packs on sale, from the server. */
+    async function refreshCredits() {
+        let r;
+        try {
+            r = await jtAi("status", {});
+        } catch (e) {
+            state.ai.problem = e.message;
+            if ($("#settingsDialog").open) drawCredits();
+            throw e;
+        }
+        Object.assign(state.ai, {
+            problem: "",
+            credits: r.credits,
+            costs: r.costs || JT_AI_COSTS,
+            packs: r.packs || [],
+            loaded: true,
+            signedIn: true,
+        });
+        updateCreditsLine();
+        if ($("#settingsDialog").open) drawCredits();
+    }
+
+    const money = (p) => {
+        const n = p.amount / 100;
+        const amount = n % 1 ? n.toFixed(2) : String(n);
+        return p.currency === "PHP"
+            ? "₱" + amount
+            : p.currency === "USD"
+              ? "US$" + amount
+              : amount + " " + p.currency;
+    };
+
+    /** Settings > Account, signed in with writing set up: the balance and the packs for sale. */
+    function drawCredits() {
+        const a = state.ai;
+        const box = $("#creditsBox");
+        box.hidden = !(jtAiReady() && a.signedIn);
+        if (box.hidden) return;
+        if (!a.loaded) {
+            box.replaceChildren(
+                h("h3", {}, "Credits"),
+                h("p", { class: "desc" }, a.problem || "Checking your credits…"),
+            );
+            return;
+        }
+        const pack = (p) =>
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "pack",
+                    "data-pack": p.id,
+                    onclick: (e) => buyPack(p, e.currentTarget),
+                },
+                h("b", {}, money(p)),
+                h("span", {}, plural(p.credits, "credit")),
+            );
+        const home = a.packs.filter((p) => p.currency === "PHP");
+        const abroad = a.packs.filter((p) => p.currency !== "PHP");
+        const costs = a.costs || JT_AI_COSTS;
+        box.replaceChildren(
+            ...[
+                h("h3", {}, "Credits"),
+                h(
+                    "p",
+                    { class: "credits-count", id: "creditsCount" },
+                    "You have " + plural(a.credits, "credit") + ".",
+                ),
+                h(
+                    "p",
+                    { class: "desc" },
+                    "A cover letter, a follow-up or thank-you email, or a form answer uses " +
+                        plural(costs.letter, "credit") +
+                        "; interview prep uses " +
+                        costs.prep +
+                        ".",
+                ),
+                home.length ? h("div", { class: "packs" }, ...home.map(pack)) : null,
+                home.length
+                    ? h(
+                          "p",
+                          { class: "fine" },
+                          "Pay with GCash, Maya, QR Ph or a card, through PayMongo.",
+                      )
+                    : null,
+                abroad.length
+                    ? h("p", { class: "pack-group" }, "Outside the Philippines")
+                    : null,
+                abroad.length
+                    ? h("div", { class: "packs" }, ...abroad.map(pack))
+                    : null,
+                abroad.length
+                    ? h(
+                          "p",
+                          { class: "fine" },
+                          "In US dollars, through Freemius, which handles the sale and its taxes.",
+                      )
+                    : null,
+                a.packs.length
+                    ? null
+                    : h("p", { class: "fine" }, "Buying credits isn’t set up yet."),
+            ].filter(Boolean),
+        );
+    }
+
+    async function buyPack(p, button) {
+        if (button) button.disabled = true;
+        try {
+            const r = await jtAi("checkout", { pack: p.id });
+            state.ai.paying = state.ai.credits;
+            if (chrome.tabs && chrome.tabs.create) await chrome.tabs.create({ url: r.url });
+            else window.open(r.url, "_blank", "noopener");
+            toast(
+                "The payment page opened in a new tab. Your credits show here once it’s paid.",
+            );
+        } catch (e) {
+            toast(e.message, { error: true });
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    /** Back from a payment page: the credits, once its webhook has added them. */
+    async function checkPaid(again) {
+        const before = state.ai.paying;
+        if (before == null) return;
+        await refreshCredits().catch(() => {});
+        if (state.ai.credits > before) {
+            state.ai.paying = null;
+            toast(
+                "Credits added. You have " + plural(state.ai.credits, "credit") + ".",
+            );
+        } else if (!again) setTimeout(() => checkPaid(true), 8000);
+    }
+
+    /** Settings > Resume: the resume kept in this browser. */
+    function renderResume() {
+        const r = state.resume;
+        const box = $("#resumeText");
+        if (document.activeElement !== box) box.value = r ? r.text : "";
+        $("#resumeFile").textContent = r && r.name ? r.name : "";
+        $("#resumeRemove").hidden = !r;
+        noteResume();
+    }
+
+    function noteResume(text) {
+        const r = state.resume;
+        const removed = r ? jtResumeClean(r.text).removed : 0;
+        $("#resumeNote").textContent =
+            text ||
+            (removed
+                ? plural(removed, "personal detail") +
+                  " (such as a phone number or a birthday) will be left out when something is written."
+                : "Before your resume is sent, Jobsave leaves out what writing doesn’t need: your email address, phone numbers, home address, age, birthday, civil status, religion, height, weight and ID numbers.");
+    }
+
+    /**
+     * The resume changed in storage: another Jobsave tab's is taken (this tab's own saves are
+     * drawn already). Read again rather than from the change, which can arrive after a newer save.
+     */
+    async function syncResume() {
+        const now =
+            (await chrome.storage.local.get(JT_RESUME_KEY))[JT_RESUME_KEY] || null;
+        const mine = state.resume;
+        if (now ? mine && now.at <= mine.at : !mine) return;
+        state.resume = now;
+        if ($("#settingsDialog").open) renderResume();
+        /* a job's details waiting for a resume (nothing is typed there then) */
+        if ($("#detailsDialog").open && $("#detailsPane .note.gate"))
+            renderDetailsPane();
+    }
+
+    async function saveResume(text, name) {
+        const t = String(text || "").slice(0, JT_RESUME_MAX);
+        if (!t.trim()) {
+            state.resume = null;
+            await chrome.storage.local.remove(JT_RESUME_KEY);
+            return;
+        }
+        state.resume = { text: t, name: name || "", at: new Date().toISOString() };
+        await chrome.storage.local.set({ [JT_RESUME_KEY]: state.resume });
+    }
+
+    let resumeTimer = null;
+    function onResumeTyping() {
+        clearTimeout(resumeTimer);
+        const name = state.resume ? state.resume.name : "";
+        resumeTimer = setTimeout(async () => {
+            await saveResume($("#resumeText").value, name);
+            $("#resumeRemove").hidden = !state.resume;
+            noteResume();
+        }, 500);
+    }
+
+    async function onResumeFile(e) {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        const name = file.name || "your file";
+        let text = "";
+        try {
+            if (/\.pdf$/i.test(name) || file.type === "application/pdf") {
+                if (file.size > 4 * 1024 * 1024)
+                    throw new Error(
+                        "That PDF is over 4 MB. Use a smaller one, or paste your resume’s text.",
+                    );
+                noteResume("Reading " + name + "…");
+                text = (await jtAi("resume", { pdf: jtBase64(await file.arrayBuffer()) }))
+                    .text;
+            } else if (/\.docx$/i.test(name))
+                text = await jtDocxText(await file.arrayBuffer());
+            else if (/\.doc$/i.test(name))
+                throw new Error(
+                    "Jobsave can’t read older Word files (.doc). Save it as .docx or PDF, or paste the text.",
+                );
+            else text = await file.text();
+        } catch (err) {
+            noteResume();
+            toast(
+                err.code === "signin"
+                    ? "Sign in first (Settings > Account) to read a PDF, or paste your resume’s text."
+                    : err.code === "setup"
+                      ? "Jobsave can’t read PDFs yet: its writing server hasn’t been set up. Upload a .docx file, or paste your resume’s text."
+                      : err.message,
+                { error: true },
+            );
+            return;
+        }
+        const cleaned = jtResumeClean(text);
+        if (!cleaned.text) {
+            noteResume();
+            toast("No text was found in " + name + ". Paste your resume’s text instead.", {
+                error: true,
+            });
+            return;
+        }
+        clearTimeout(resumeTimer);
+        await saveResume(cleaned.text, name);
+        renderResume();
+        noteResume(
+            "Read " +
+                name +
+                (cleaned.removed
+                    ? ". Left out " +
+                      plural(cleaned.removed, "personal detail") +
+                      " writing doesn’t need, such as a phone number or a birthday."
+                    : "."),
+        );
+    }
+
+    async function removeResume() {
+        clearTimeout(resumeTimer);
+        await saveResume("");
+        renderResume();
+        toast("Your resume was removed from Jobsave.");
+    }
+
+    /* ------------------------------------------------------ the offer ask */
+
+    /* a job's status set to Offer: a rating in the store (once rated, never again) or a tip, at most every 30 days */
+    const OFFER_KEY = "offerAsk";
+
+    /** Where this copy of Jobsave came from, to rate it there; none when loaded unpacked. */
+    function storeReview() {
+        const update = String(chrome.runtime.getManifest().update_url || "");
+        const id = encodeURIComponent(chrome.runtime.id);
+        if (/^https:\/\/clients2\.google\.com\//.test(update))
+            return {
+                where: "the Chrome Web Store",
+                url: "https://chromewebstore.google.com/detail/jobsave/" + id + "/reviews",
+            };
+        if (/^https:\/\/edge\.microsoft\.com\//.test(update))
+            return {
+                where: "Edge Add-ons",
+                url: "https://microsoftedge.microsoft.com/addons/detail/jobsave/" + id,
+            };
+        return null;
+    }
+
+    async function offerAsk() {
+        const review = storeReview();
+        const tip = (window.JT_LINKS || {}).tip || "";
+        if (!review && !tip) return;
+        const saved = (await chrome.storage.local.get(OFFER_KEY))[OFFER_KEY] || {};
+        if (saved.rated) return;
+        if (saved.at && Date.now() - Date.parse(saved.at) < 30 * DAY_MS) return;
+        await chrome.storage.local.set({
+            [OFFER_KEY]: { at: new Date().toISOString(), rated: false },
+        });
+        $("#offerText").replaceChildren(
+            h("b", {}, "Congratulations on the offer!"),
+            " ",
+            review
+                ? "If Jobsave helped along the way, a rating on " +
+                      review.where +
+                      " helps other job seekers find it."
+                : "If Jobsave helped along the way, you can leave a tip.",
+        );
+        $("#offerRate").hidden = !review;
+        if (review) $("#offerRate").href = review.url;
+        $("#offerTip").hidden = !tip;
+        if (tip) $("#offerTip").href = tip;
+        $("#offerBar").hidden = false;
+    }
+
+    async function offerAnswered(rated) {
+        $("#offerBar").hidden = true;
+        if (rated)
+            await chrome.storage.local.set({
+                [OFFER_KEY]: { at: new Date().toISOString(), rated: true },
+            });
     }
 
     function wire() {
@@ -4520,11 +5537,36 @@
         chrome.permissions.onAdded.addListener(accessChanged);
         chrome.permissions.onRemoved.addListener(accessChanged);
         $("#cardTest").addEventListener("click", testCard);
+        $("#detailsDialog .settings-nav").addEventListener("click", (e) => {
+            const b = e.target.closest("[data-pane]");
+            if (b && state.details) showDetailsPane(b.dataset.pane);
+        });
+        $("#detailsDialog").addEventListener("close", flushDetails);
+        $("#resumeUpload").addEventListener("click", () =>
+            $("#resumeInput").click(),
+        );
+        $("#resumeInput").addEventListener("change", onResumeFile);
+        $("#resumeText").addEventListener("input", onResumeTyping);
+        $("#resumeRemove").addEventListener("click", removeResume);
+        $("#offerNotNow").addEventListener("click", () => offerAnswered(false));
+        $("#offerTip").addEventListener("click", () => offerAnswered(false));
+        $("#offerRate").addEventListener("click", () => offerAnswered(true));
+        /* back from a payment page */
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") checkPaid();
+        });
         $("#setStatus").addEventListener("click", toggleDefaultStatusMenu);
         /* a menu or calendar open in Add manually goes with it */
         $("#jobDialog").addEventListener("close", () => closePicker());
         $("#settingsDialog").addEventListener("close", () => {
             closePicker();
+            /* signed in, or a resume added, from a job's details: they may write now */
+            if ($("#detailsDialog").open && jtAiReady())
+                refreshSignIn()
+                    .catch(() => {})
+                    .then(() => {
+                        if (state.details && !state.details.busy) renderDetailsPane();
+                    });
             /* the sample card from Test goes with Settings, and isn't there when it opens again */
             const sample = $("#settingsDialog").querySelector(
                 "#job-tracker-extension-toast",
@@ -4537,6 +5579,7 @@
             "#helpDialog",
             "#jobDialog",
             "#sheetDeleteDialog",
+            "#detailsDialog",
         ].forEach((id) => {
             const dialog = $(id);
             let pressedOutside = false;
@@ -4550,7 +5593,10 @@
         });
         chrome.storage.onChanged.addListener(onStorageChange);
         chrome.runtime.onMessage.addListener((msg) => {
-            if (msg && msg.type === "focus-job") pointOut(msg.id);
+            if (msg && msg.type === "focus-job") {
+                pointOut(msg.id);
+                if (msg.write) openDetails(msg.id, msg.write);
+            }
             if (msg && msg.type === "site-access") offerSiteAccess();
         });
     }
@@ -4567,6 +5613,8 @@
         state.sheets = await jtSheets();
         await readFresh();
         state.all = await jtListJobs();
+        state.resume =
+            (await chrome.storage.local.get(JT_RESUME_KEY))[JT_RESUME_KEY] || null;
         state.copied =
             (await chrome.storage.session.get(COPIED_KEY).catch(() => ({})))[
                 COPIED_KEY
@@ -4577,6 +5625,8 @@
         state.headStale = true;
         if (focus) pointOut(focus);
         else render();
+        const write = new URLSearchParams(location.search).get("write");
+        if (focus && write) openDetails(focus, write);
         /* back from Google sign-in (signin.js): Settings > Account shows the result */
         const signin = new URLSearchParams(location.search).get("signin");
         if (location.hash === "#account") {

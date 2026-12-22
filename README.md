@@ -44,6 +44,13 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - **Settings > About**: the version, the website, the privacy policy and, once filled in (`extension/links.js`), **Leave a tip**. With a tip page set, **Leave a tip** is also in the top bar (only its heart in a narrow window).
 - Jobs you save from other tabs appear right away.
 
+**Job details, and writing for a job**
+- **Right-click a row > Job details** shows the job's posting: Jobsave keeps its text when you click Apply, so you can read it after the posting is taken down. For jobs saved before 1.20.0, or added by hand, paste it in; changes are saved as you type. Applying again to a job whose posting is blank fills it in.
+- **Writing** (once it's set up, see [Writing with AI](#writing-with-ai)): **Cover letter**, **Interview prep**, **Follow-up email**, **Thank-you email** and **Form answers** for any job in your list, written from your resume and the job's posting. Open them from the job's details, from **Right-click > Write a cover letter**, or from **Cover letter** on the card after Apply. What's written is kept with the job: change it, copy it, or **Write it again**. Writing goes on if you close the details; a message says when it's ready.
+- It needs you to be signed in (Settings > Account) and a resume (**Settings > Resume**: paste it, or choose a PDF, Word .docx or text file). The resume stays in this browser; before it's sent, Jobsave leaves out email addresses, phone numbers, your address, age, birthday, civil status, religion, height, weight and ID numbers.
+- **Credits:** a cover letter, a follow-up or thank-you email, or a form answer uses 1, interview prep uses 2. Every account starts with 3 free. **Settings > Account** shows how many you have and sells more: ₱49 for 10, ₱149 for 35 and ₱349 for 90 (GCash, Maya, QR Ph or a card, through PayMongo), or US$5 for 40 and US$12 for 110 outside the Philippines (through Freemius). Credits don't expire. Writing that fails, or that Claude declines, uses none.
+- **An offer:** when you set a job's status to **Offer**, a bar congratulates you and asks for a rating in the store Jobsave came from, or a tip. It asks at most once every 30 days, and never again once you've rated it.
+
 **Export and import**
 - **Download CSV** or **Download Excel (.xlsx)** (real dates, clickable links, frozen header). The columns are in the order you've arranged them in the table, then a **Favorite** column (Yes for favorites). Hidden columns are included, so a download is a full copy, and **Import CSV** reads the favorites back.
 - **Copy rows for Google Sheets** to paste into a sheet: the column headings, then a row per job, in the same column order.
@@ -65,7 +72,9 @@ Your jobs are stored by the extension in this browser profile. Signed out, they 
 
 **Signed in** (Settings > Account > **Sign in with Google**, once it's set up, see below): your job list is also kept in your account, saved as you go, and comes back on any computer where you sign in. The jobs already in the browser join the account's when you sign in; when both computers changed the same job, the later change wins. Signing out keeps the jobs in the browser. Your sheets go with them, so every computer has the same sheets with each job in its own; which sheet is open (where new jobs go) is up to each computer. Sheets you had before signing in are added to the account's, up to three. **Delete account** (same place, asked twice) deletes the account and the copy of the jobs saved in it; the jobs in the browser stay.
 
-Signed out, nothing is sent anywhere. Signed in, your jobs go only to the Supabase project named in `extension/cloud-config.js`, where each account can reach only its own jobs.
+Signed out, nothing is sent anywhere. Signed in, your jobs go only to the Supabase project named in `extension/cloud-config.js`, where each account can reach only its own jobs. A job's posting and what was written for it go with the job; your resume doesn't. A job too long for the account (over 100 kB, with very long notes for example) stays in the browser, and Settings > Account names it until it's shorter.
+
+**Writing** sends your resume (without the personal details above), the job's details and posting, and what you type for it, to the project's `jobsave-ai` function, which asks Anthropic's Claude to write the text and sends it back. The function keeps none of it: only your credits and, for each use, its kind, credits, model and size in tokens.
 
 ## What the extension can access
 
@@ -104,6 +113,35 @@ Sign-in needs a free [Supabase](https://supabase.com) project, set up once by wh
 
 While Google's consent screen is in "Testing", only the Google accounts you add as test users can sign in (up to 100). To let anyone sign in, publish the consent screen; Google may ask to review it.
 
+## Writing with AI
+
+Cover letters and the rest are written by a small server, two [Supabase Edge Functions](https://supabase.com/docs/guides/functions) in `supabase/functions/`, that check the user's credits and ask Claude (`claude-opus-5-5`). `ai` in `extension/cloud-config.js` shows or hides all of it. It's `true`; until the server is deployed you can add a resume (a Word or text file, or pasted), but a PDF can't be read and pressing Write says the server hasn't been set up. To give the extension to others without the server, build the store package with `npm run package -- --no-ai`: it turns writing off in the zip only. The posting's text is kept either way. It needs [Saving to an account](#saving-to-an-account-supabase) set up first.
+
+1. **Run [`supabase/ai.sql`](supabase/ai.sql)** in the SQL Editor, after `schema.sql`: credits, uses and payments, and the functions that change them, which only the server can call. It's safe to run again.
+2. **An Anthropic API key**, made in [the Claude Console](https://platform.claude.com/keys/api-keys). Its data retention settings say how long Anthropic keeps requests: the privacy policy promises at most 30 days, so leave them at that or less.
+3. **Deploy the functions** with the [Supabase CLI](https://supabase.com/docs/guides/cli), from this folder (if it says the folder isn't set up, run `npx supabase init` first):
+
+   ```sh
+   npx supabase login
+   npx supabase link <project-ref>
+   npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+   npx supabase functions deploy jobsave-ai --no-verify-jwt
+   npx supabase functions deploy jobsave-pay --no-verify-jwt
+   ```
+
+   `--no-verify-jwt` because `jobsave-ai` checks the sign-in itself, and `jobsave-pay` is called by PayMongo and Freemius, with their own signatures. Supabase gives the functions the project's address and keys.
+4. **Optional secrets** (`npx supabase secrets set NAME=value`): `JOBSAVE_AI_MODEL` (default `claude-opus-5-5`), `JOBSAVE_AI_EFFORT` (default `medium`) and `JOBSAVE_AI_RESUME_EFFORT` (reading a PDF resume, default `low`); `JOBSAVE_SITE`, where the payment pages send buyers back (default the GitHub Pages address, whose `thanks.html` says thank you).
+5. **Check that `ai` is `true`** in `extension/cloud-config.js` and reload Jobsave. Settings has **Resume**, and Settings > Account shows the credits.
+
+**Selling credits.** The packs and prices are in `supabase/functions/_shared/catalog.mjs`; the free credits per account (3) and what each kind of text costs too. A pack shows in Settings only when its payment provider is set up:
+
+- **PayMongo** (pesos): in its dashboard, **Developers > API keys** for the secret key, and **Developers > Webhooks** > add `https://<project-ref>.supabase.co/functions/v1/jobsave-pay?provider=paymongo` for the event `checkout_session.payment.paid`. Then `npx supabase secrets set PAYMONGO_SECRET_KEY=sk_... PAYMONGO_WEBHOOK_SECRET=whsk_...`. Try it with the test keys first; live keys need PayMongo to activate the account. `PAYMONGO_METHODS` chooses the payment methods (default `gcash,paymaya,qrph,card`).
+- **Freemius** (US dollars, outside the Philippines; Freemius sells as merchant of record, so it handles taxes): make a product with two one-time (lifetime) plans, US$5 and US$12. Set `FREEMIUS_PRODUCT_ID`, `FREEMIUS_PLANS` (`{"us40":"<plan id>","us110":"<plan id>"}`) and `FREEMIUS_SECRET_KEY` (the product's secret key). Add a webhook to `https://<project-ref>.supabase.co/functions/v1/jobsave-pay?provider=freemius` for `payment.created`, and set the checkout's success address to `https://jiraldcalusay.github.io/job-tracker/thanks.html`. Freemius doesn't pass anything of Jobsave's through, so a payment is matched to the account with the same email address, which the checkout fills in and locks. Check the first webhook in Freemius's log: the fields the function reads are from its documentation, not yet seen in a real payment.
+
+Each use is recorded with its tokens in `ai_uses`, to see what writing really costs, for example in the SQL Editor: `select kind, count(*), avg(input_tokens), avg(output_tokens) from ai_uses where ok group by kind;`. Requests ask Anthropic to retry on another Claude model when the first declines (server-side fallbacks, `fallbacks: "default"`); that answer is billed at the other model's price.
+
+The server's tests (`test/ai-server.test.mjs`) run the real handlers against stand-ins for the database, PayMongo and Claude.
+
 ## Development
 
 ```sh
@@ -111,9 +149,10 @@ npm install
 npm test                  # all tests
 npm run build:extension   # after changing src/Job.js or src/Bookmarklet.js (also copies the fonts, and the landing page's fonts and icons); then reload the extension
 npm run package           # dist/jobsave-<version>.zip, the file to upload to the Chrome Web Store or Edge Add-ons
+npm run package -- --no-ai   # the same, with writing turned off in the zip (extension/ keeps its setting)
 ```
 
-`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key; raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (the tip page; the website and privacy policy are in already) before a release; blank ones aren't shown.
+`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key, or has `ai: true` while the writing server isn't deployed (it asks the server first); raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (the tip page; the website and privacy policy are in already) before a release; blank ones aren't shown.
 
 The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 

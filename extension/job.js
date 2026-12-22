@@ -13,8 +13,11 @@
  * `blocksServers` marks sites that answer server requests with a Cloudflare
  * bot check (checked for JobStreet and Indeed), so the server doesn't try
  * to fetch them and the page points to the Track job button instead.
+ * `remote` marks sites whose jobs are done remotely: Work Setup is Remote
+ * unless the posting says otherwise.
  */
 var SITES_ = [
+  { name: 'Upwork', kind: 'upwork', host: /(^|\.)upwork\.com$/, remote: true },
   { name: 'Jobstreet', kind: 'seek', host: /(^|\.)jobstreet\.(com|co)(\.[a-z]{2})?$/, blocksServers: true },
   { name: 'JobsDB', kind: 'seek', host: /(^|\.)jobsdb\.com$/, blocksServers: true },
   { name: 'SEEK', kind: 'seek', host: /(^|\.)seek\.(com\.au|co\.nz)$/, blocksServers: true },
@@ -114,6 +117,9 @@ function canonicalJobUrl_(input) {
   } else if (kind === 'linkedin') {
     id = (/\/jobs\/view\/(?:[^\/?#]*?-)?(\d{6,})/.exec(u.path) || [])[1] || digitsId_(u.params.currentJobId);
     if (id) return 'https://www.linkedin.com/jobs/view/' + id + '/';
+  } else if (kind === 'upwork') {
+    id = upworkJobId_(u.path);
+    if (id) return 'https://www.upwork.com/jobs/~' + id;
   }
   var query = u.query.replace(/^\?/, '').split('&').filter(function (kv) {
     return kv && !TRACKING_PARAM_.test(safeDecode_(kv.split('=')[0]));
@@ -123,6 +129,17 @@ function canonicalJobUrl_(input) {
 
 function digitsId_(s) {
   return /^\d{5,}$/.test(String(s || '')) ? String(s) : '';
+}
+
+/**
+ * An Upwork job's ID ("022041671804986303299", or "01" and hex in older ones) from a job's
+ * address: its page (/jobs/~ID, /jobs/Title_~ID), its panel over a list (…/details/~ID), its
+ * public page (/freelance-jobs/apply/Title_~ID) or the proposal form (/nx/proposals/job/~ID/apply).
+ * Not a freelancer's (/freelancers/~ID) or a sent proposal's (/nx/proposals/~ID) own ID.
+ */
+function upworkJobId_(path) {
+  var m = /\/(?:jobs?|details|apply)\/(?:[^\/?#]*_)?(?:~|%7e)(0[0-9a-f]{11,30})(?![0-9a-z])/i.exec(String(path || ''));
+  return m ? m[1].toLowerCase() : '';
 }
 
 /**
@@ -141,9 +158,10 @@ function jobKey_(url) {
   /* Indeed's home and search pages without a job ID: two jobs saved from there aren't the same one */
   if (kind === 'indeed' && /^(\/(m\/)?(jobs\/?)?)?$|^\/q-[^\/]*\.html$/i.test(u.path)) return '';
   if (kind === 'linkedin' && (m = /\/jobs\/view\/(\d+)/.exec(u.path))) return 'linkedin:' + m[1];
-  /* nor from a JobStreet or LinkedIn address without a job number: a home page or a list, with
-     the job open beside or over it */
-  if (kind === 'seek' || kind === 'linkedin') return '';
+  if (kind === 'upwork' && (m = upworkJobId_(u.path))) return 'upwork:' + m;
+  /* nor from a JobStreet, LinkedIn or Upwork address without a job number: a home page or a list,
+     with the job open beside or over it */
+  if (kind === 'seek' || kind === 'linkedin' || kind === 'upwork') return '';
   return (u.host.replace(/^www\./, '') + u.path.replace(/\/+$/, '') + u.query).toLowerCase();
 }
 
@@ -175,6 +193,16 @@ function decodeEntities_(s) {
   });
 }
 
+/** The most of a posting's text kept with a job (store.js keeps the same limit). */
+var DESCRIPTION_MAX_ = 12000;
+
+/** A posting's text as saved with the job: tidy lines, at most one blank line in a row, capped. */
+function cleanDescription_(s) {
+  var text = decodeEntities_(s).split('\n').map(cleanText_).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (text.length <= DESCRIPTION_MAX_) return text;
+  return text.slice(0, DESCRIPTION_MAX_ - 2).replace(/\s+\S*$/, '') + ' …';
+}
+
 function stripTags_(html) {
   return decodeEntities_(String(html || '')
     .replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, ' ')
@@ -196,6 +224,30 @@ function cleanCompany_(s) {
     .replace(/\s*\d(\.\d)?\s*(out of 5( stars)?|\u2605+)\s*$/i, '')
     .replace(/^(company|employer|hiring company)\s*:\s*/i, '')
     .slice(0, 200);
+}
+
+/**
+ * The company a posting introduces with its own website, as Upwork clients often do: "We're
+ * Brightlane (brightlane.io), a proptech startup". The site has to be named after the company, so a
+ * tool it mentions ("we use Stripe (stripe.com)") doesn't count. "" if there's none.
+ */
+function namedCompany_(text) {
+  var s = cleanText_(decodeEntities_(String(text || '').slice(0, 3000)));
+  var re = /(?:^|\b(?:[Ww]e(?:'|\u2019)re|[Ww]e are|[Jj]oin(?: us at)?|At|About|[Cc]ompany:)\s+)((?:[A-Z][\w&'\u2019.-]*\s+){0,3}[A-Z][\w&'\u2019.-]*)\s*\(\s*(?:https?:\/\/)?((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\/?\s*\)/g;
+  for (var m; (m = re.exec(s));) {
+    var labels = m[2].toLowerCase().replace(/-/g, '').split('.').slice(0, -1);
+    /* the words before the brackets, from the first ("We're Brightlane" at the start) or a later one */
+    var words = m[1].split(/\s+/);
+    for (var k = 0; k < words.length; k++) {
+      var name = normKey_(words.slice(k).join(' '));
+      for (var i = 0; i < labels.length && name.length >= 3; i++) {
+        var label = labels[i];
+        if (label === 'www' || label.length < 3) continue;
+        if (name.indexOf(label) === 0 || label.indexOf(name) === 0 || label.slice(-name.length) === name) return words.slice(k).join(' ');
+      }
+    }
+  }
+  return '';
 }
 
 /* ----------------------------------------------------------------- salary */
@@ -490,10 +542,11 @@ function normalizeJob_(raw, opts) {
   var fb = raw.fallback || {};
   var link = canonicalJobUrl_(raw.url || raw.link || '');
   var host = (parseUrl_(link) || {}).host || '';
+  var site = siteFor_(host);
   var title = cleanTitle_(raw.title || p.title || fb.title);
   var location = cleanText_(raw.location || p.location || fb.location).slice(0, 200);
   return {
-    company: cleanCompany_(raw.company || p.company || fb.company),
+    company: cleanCompany_(raw.company || p.company || fb.company || namedCompany_(raw.description)),
     title: title,
     source: cleanText_(raw.source) || sourceName_(host),
     link: link,
@@ -507,7 +560,9 @@ function normalizeJob_(raw, opts) {
     location: location,
     workType: cleanText_(raw.workType || p.workType).slice(0, 100),
     workSetup: workSetup_(raw.workSetup) || workSetup_(location) || workSetup_(raw.setupNote) ||
-      (p.remote ? 'Remote' : '') || titleWorkSetup_(title) || saidWorkSetup_(raw.setupText),
+      (p.remote ? 'Remote' : '') || titleWorkSetup_(title) || saidWorkSetup_(raw.setupText) ||
+      (site && site.remote ? 'Remote' : ''),
+    description: cleanDescription_(raw.description),
   };
 }
 

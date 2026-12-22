@@ -5,6 +5,10 @@
  *
  * Refuses to build when cloud-config.js holds a secret key (only the public "publishable" or
  * "anon" key belongs there), and warns when it's empty (no sign-in in that build).
+ *
+ * Writing with AI (cloud-config.js `ai`) ships as it's set, unless the writing server isn't
+ * deployed: then it refuses, since every cover letter would fail. `npm run package -- --no-ai`
+ * builds with writing off in the zip alone; extension/ keeps its own setting.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +32,30 @@ if (/sb_secret_/.test(config) || jwts.some((t) => role(t) === 'service_role')) {
   console.error('extension/cloud-config.js holds a secret key. Use the publishable (or anon) key; never ship a secret one.');
   process.exit(1);
 }
-if (!/url:\s*'https:\/\/[^']+'/.test(config)) console.warn('Note: extension/cloud-config.js is empty, so this build has no sign-in.');
+const url = (/url:\s*'(https:\/\/[^']+)'/.exec(config) || [])[1] || '';
+if (!url) console.warn('Note: extension/cloud-config.js is empty, so this build has no sign-in.');
+
+/* writing with AI: off in the zip with --no-ai, else only with its server there */
+const AI_ON = /(\bai:\s*)true\b/;
+const shipped = process.argv.includes('--no-ai') ? config.replace(AI_ON, '$1false') : config;
+const writing = Boolean(url) && AI_ON.test(shipped);
+let refused = false;
+if (writing) {
+  let found = null;
+  try {
+    found = (await fetch(url + '/functions/v1/jobsave-ai', { signal: AbortSignal.timeout(10000) })).status !== 404;
+  } catch (e) {
+    console.warn("Note: couldn't check the writing server (" + e.message + '). This build has writing on.');
+  }
+  if (found === false) {
+    console.error('Writing is on (ai: true in extension/cloud-config.js), but the writing server isn\'t deployed:\n' +
+      'jobsave-ai answers 404. Deploy it first (README, "Writing with AI"), or build with writing off:\n' +
+      '  npm run package -- --no-ai');
+    /* not process.exit(): on Windows it trips over fetch's handles still closing */
+    process.exitCode = 1;
+    refused = true;
+  }
+}
 
 function list(dir, base = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
@@ -89,9 +116,15 @@ function zip(files) {
   return Buffer.concat([...parts, dir, end]);
 }
 
-const names = list(SRC);
-const archive = zip(names.map((name) => ({ name, data: fs.readFileSync(path.join(SRC, name)) })));
-fs.mkdirSync(OUT, { recursive: true });
-const file = path.join(OUT, 'jobsave-' + manifest.version + '.zip');
-fs.writeFileSync(file, archive);
-console.log(path.relative(ROOT, file) + ': ' + names.length + ' files, ' + Math.round(archive.length / 1024) + ' kB (version ' + manifest.version + ')');
+if (!refused) {
+  const names = list(SRC);
+  const archive = zip(names.map((name) => ({
+    name,
+    data: name === 'cloud-config.js' ? Buffer.from(shipped, 'utf8') : fs.readFileSync(path.join(SRC, name)),
+  })));
+  fs.mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, 'jobsave-' + manifest.version + '.zip');
+  fs.writeFileSync(file, archive);
+  console.log(path.relative(ROOT, file) + ': ' + names.length + ' files, ' + Math.round(archive.length / 1024) + ' kB (version ' +
+    manifest.version + ', writing ' + (writing ? 'on' : 'off') + ')');
+}

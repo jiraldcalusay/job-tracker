@@ -132,7 +132,48 @@ function jtShape(fields) {
   job.location = String(fields.location || '').trim();
   job.workType = String(fields.workType || '').trim();
   if (fields.favorite === true) job.favorite = true; /* from Import CSV */
+  var description = jtDescriptionOf(fields.description);
+  if (description) job.description = description;
+  var writing = jtWritingOf(fields.writing);
+  if (writing) job.writing = writing;
   return job;
+}
+
+/*
+ * Two details a job has only when there is something in them, so jobs saved before need no
+ * migration: `description`, the posting's text (saved on Apply since 1.20.0, or pasted in Job
+ * details), and `writing`, what was written for it (Job details > Cover letter and the rest):
+ * { letter, prep, followUp, thankYou: { text, at }, answers: [{ q, a, at }] }. Both are capped so
+ * a job stays well under the account's 100 kB a job (supabase/schema.sql).
+ */
+var JT_DESCRIPTION_MAX = 12000;
+var JT_WRITING = {
+  letter: { label: 'Cover letter', max: 6000 },
+  prep: { label: 'Interview prep', max: 12000 },
+  followUp: { label: 'Follow-up email', max: 4000 },
+  thankYou: { label: 'Thank-you email', max: 4000 },
+};
+var JT_ANSWERS_MAX = 8;
+
+function jtDescriptionOf(value) {
+  return String(value == null ? '' : value).trim().slice(0, JT_DESCRIPTION_MAX);
+}
+
+/** `writing` as it's kept, or null when there's nothing in it. */
+function jtWritingOf(value) {
+  if (!value || typeof value !== 'object') return null;
+  var out = {};
+  var at = function (x) { return typeof x === 'string' ? x.slice(0, 40) : ''; };
+  Object.keys(JT_WRITING).forEach(function (kind) {
+    var item = value[kind];
+    var text = item && String(item.text == null ? '' : item.text).trim().slice(0, JT_WRITING[kind].max);
+    if (text) out[kind] = { text: text, at: at(item.at) };
+  });
+  var answers = (Array.isArray(value.answers) ? value.answers : []).map(function (x) {
+    return x && { q: String(x.q == null ? '' : x.q).trim().slice(0, 300), a: String(x.a == null ? '' : x.a).trim().slice(0, 2500), at: at(x.at) };
+  }).filter(function (x) { return x && x.a; }).slice(0, JT_ANSWERS_MAX);
+  if (answers.length) out.answers = answers;
+  return Object.keys(out).length ? out : null;
 }
 
 function jtKeyOf(job) {
@@ -283,7 +324,16 @@ async function jtMoveJobs(ids, sheet) {
 async function jtUpdateJob(id, patch) {
   var job = await jtGetJob(id);
   if (!job) throw new Error('That job was deleted.');
-  Object.keys(patch).forEach(function (k) { job[k] = String(patch[k] == null ? '' : patch[k]).trim(); });
+  Object.keys(patch).forEach(function (k) {
+    /* the details a job has only when there's something in them (see jtShape) */
+    var v = k === 'writing' ? jtWritingOf(patch[k]) : k === 'description' ? jtDescriptionOf(patch[k]) : null;
+    if (k === 'writing' || k === 'description') {
+      if (v) job[k] = v;
+      else delete job[k];
+      return;
+    }
+    job[k] = String(patch[k] == null ? '' : patch[k]).trim();
+  });
   job.key = jtKeyOf(job);
   job.updatedAt = new Date().toISOString();
   var entry = {};
