@@ -58,11 +58,14 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - **Import CSV** brings in a list from a spreadsheet into the open sheet, skipping jobs it already has.
 - Downloads and copies take the open sheet's jobs.
 
-## Install (2 minutes)
+## Install
 
-1. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and choose this project's `extension` folder. The Jobsave page opens.
-3. Pin the extension: click the puzzle-piece icon in the toolbar, then the pin next to **Jobsave - Automatic Job Tracker** (its full name, as in the Chrome Web Store; elsewhere it's just Jobsave).
+- **From the Chrome Web Store:** open [Jobsave - Automatic Job Tracker](https://chromewebstore.google.com/detail/jobsave-automatic-job-tra/epfkolfaddiipikcopmdjjncmgbghnbp) and click **Add to Chrome**. Microsoft Edge can install it from there too, once you allow extensions from other stores.
+- **From this folder,** to run your own copy or try changes: open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose this project's `extension` folder. The Jobsave page opens.
+
+Then pin it: click the puzzle-piece icon in the toolbar, then the pin next to **Jobsave - Automatic Job Tracker** (its full name, as in the Chrome Web Store; elsewhere it's just Jobsave).
+
+The two are separate copies, each with its own list, so keep only one turned on: with both, every Apply is saved twice, once in each. To move your jobs from one to the other, sign in to your account in both (Settings > Account), or use **Download CSV** in one and **Import CSV** in the other.
 
 **Moving from your Google Sheet:** in the sheet choose **File > Download > Comma-separated values (.csv)**, then click **Import CSV** in Jobsave. Columns are matched by name; dates like `2026-11-28`, `11/28/2026` and `Nov 28, 2026` are understood.
 
@@ -156,7 +159,7 @@ npm run package -- --no-ai   # the same, with writing turned off in the zip (ext
 
 The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 
-**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Chrome Web Store and Edge Add-ons listings and the tip page). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Edge Add-ons listing and the tip page). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
 
 **The Chrome Web Store listing** is in `store/`: `listing.md` holds what goes into each part of the store's dashboard (description, permission justifications, privacy answers, test instructions, and what to do before submitting), and `store/images/` the store icon, five screenshots and two promo tiles. `node design/store/render.mjs` draws the pictures again from the real extension, with made-up jobs, in headless Chrome and a throwaway profile, so your own jobs are never touched.
 
