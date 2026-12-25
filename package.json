@@ -5,6 +5,7 @@
   "description": "Chrome/Edge extension that saves the jobs you apply to into an editable list, with CSV and Excel export.",
   "scripts": {
     "build:extension": "node scripts/build-extension.mjs",
+    "build:template": "node scripts/build-template.mjs",
     "package": "node scripts/package-extension.mjs",
     "test": "node --test \"test/*.test.mjs\""
   },

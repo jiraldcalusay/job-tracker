@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- The template page's share image (docs/assets/og-template.png, 1200 x 630), drawn with the page's own styles.
+     No dates in it, so it doesn't look old next year.
+     Render it again with:  node design/og-image/render.mjs og-template -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Template share image</title>
+<link rel="stylesheet" href="../../docs/styles.css">
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  .og { padding: 50px 68px 0; }
+  .og .wordmark { font-size: 30px; }
+  .og h1 { max-width: none; margin-top: 26px; font-size: 72px; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+  .og p { margin-top: 20px; color: var(--text-2); font-size: 27px; line-height: 1.3; }
+  .og .xl { margin-top: 34px; zoom: 1.7; border-radius: 9px 9px 0 0; }
+  .og .xl-row { --cols: minmax(0, 1fr) minmax(0, 1.3fr) 150px; }
+  .og .xl-row > .x-b { display: block; }
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="j" viewBox="10 0 39.6 60"><path fill="currentColor" stroke="none" d="M33.5 7.28H47V23L40.25 18.4 33.5 23ZM33.5 27H47V41.7C47 53.6 39.9 60 28.1 60C20.9 60 15 57.3 11.2 51.8L20.3 44.6C22.4 47.4 24.8 48.7 28 48.7C31.7 48.7 33.5 46.5 33.5 42.2Z"/></symbol>
+</svg>
+
+<div class="og">
+  <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
+  <h1>Free job application tracker template</h1>
+  <p>For Excel and Google Sheets. No sign-up.</p>
+  <div class="win xl">
+    <div class="xl-row xl-letters"><span></span><span class="x-a">A</span><span class="x-b">B</span><span class="x-c">C</span></div>
+    <div class="xl-row xl-heads"><span>1</span><span class="x-a">Company</span><span class="x-b">Job Title</span><span class="x-c">Status</span></div>
+    <div class="xl-row"><span>2</span><span class="x-a">Umbrella Health</span><span class="x-b">Medical Receptionist</span><span class="x-c tone-offer">Offer</span></div>
+    <div class="xl-row"><span>3</span><span class="x-a">Northwind Analytics</span><span class="x-b">Data Analyst</span><span class="x-c tone-blue">Interview scheduled</span></div>
+    <div class="xl-row"><span>4</span><span class="x-a">Globex</span><span class="x-b">Customer Service Representative</span><span class="x-c tone-amber">Waiting for response</span></div>
+    <div class="xl-row"><span>5</span><span class="x-a">Initech</span><span class="x-b">Virtual Assistant</span><span class="x-c tone-cyan">Applied</span></div>
+    <div class="xl-row"><span>6</span><span class="x-a">Contoso</span><span class="x-b">HR Assistant</span><span class="x-c tone-red">Rejected</span></div>
+  </div>
+</div>
+</body>
+</html>
