@@ -75,7 +75,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (PAGES_ONLY[type] && !fromPage) return false;
   var tab = sender.tab;
   var handlers = {
-    'apply-clicked': function () { return onApplyClicked(msg.job, tab, sender.frameId); },
+    'apply-clicked': function () { return onApplyClicked(msg.job, tab, sender.frameId, msg.late); },
     'add-anyway': function () { return addAndShow(msg.job, tab, { force: true, normalized: true }); },
     'add-bare': function () { return addAndShow({ url: msg.url }, tab, { bare: true }); },
     undo: function () { return undo(msg.id, tab, msg.style); },
@@ -126,7 +126,7 @@ async function saveJob(raw, opts) {
     var existing = jtFindDuplicate(inSheet, job);
     if (existing) {
       /* a blank salary, or posting text, is filled in from the same posting (job ID), not from a look-alike */
-      var samePosting = !!existing.key && existing.key === jtKeyOf(job);
+      var samePosting = !!jtKeyOf(job) && jtKeyOf(existing) === jtKeyOf(job);
       var filled = {};
       if (samePosting && !existing.salary && job.salary) filled.salary = job.salary;
       if (samePosting && !existing.description && job.description) filled.description = job.description;
@@ -139,12 +139,19 @@ async function saveJob(raw, opts) {
   return { status: 'added', job: saved, sheet: sheet };
 }
 
-async function onApplyClicked(job, tab, frameId) {
+/** `late`: the application was sent (see content.js), not begun: a job already saved shows nothing. */
+async function onApplyClicked(job, tab, frameId, late) {
   var s = await jtSettings();
   if (!s.autoOnApply) return { status: 'off' };
   /* the clicked frame may not show the job: read the page the way the right-click menu does */
   if (!hasDetails(job) && tab && await onSameSite(tab)) job = await readJob(tab, frameId).catch(function () { return null; });
   if (!hasDetails(job)) return { status: 'skipped' };
+  if (late) {
+    /* already saved, in any sheet; or too little on this page to tell */
+    var sent = normalizeJob_(job);
+    if (!jtKeyOf(sent) && !jtRoleOf(sent)) return { status: 'skipped' };
+    if (jtFindDuplicate(await jtListJobs(), sent)) return { status: 'saved-before' };
+  }
   return addAndShow(job, tab, { apply: true });
 }
 
@@ -472,6 +479,8 @@ chrome.notifications.onClicked.addListener(onSiteAccessNote);
 
 /* After an Apply click, by the clicked tab: where else its card goes */
 var following = {};
+/* the clicked tab is followed only briefly, so browsing on doesn't keep bringing the card back */
+var FOLLOW_TAB_MS = 8000;
 
 /**
  * After an Apply click the site moves on: the same tab loads the application form, or (often) a
@@ -483,10 +492,14 @@ var following = {};
 function followApply(tab, sender) {
   if (!tab || !(tab.id >= 0)) return;
   delete lastView[tab.id];
-  var follow = { from: tab.id, to: null, since: Date.now(), loaded: false, notified: false, waiting: null, timer: null, done: {},
+  var follow = { from: tab.id, to: null, since: Date.now(), loading: false, leaving: false, slow: false, loaded: false, notified: false, waiting: null, timer: null, done: {},
     /* the page Apply was clicked on (unknown when it was in a frame) */
     applyPage: sender && sender.frameId === 0 ? sender.documentId || null : null };
   following[tab.id] = follow;
+  /* asked for in time, but its answer hasn't come: a slow site (Chrome says "loading" only then) */
+  setTimeout(function () {
+    chrome.tabs.get(follow.from).then(function (t) { follow.slow = !!t.pendingUrl; }, function () { /* closed */ });
+  }, FOLLOW_TAB_MS - 300);
   setTimeout(function () { if (following[follow.from] === follow) delete following[follow.from]; }, 30000);
 }
 
@@ -500,8 +513,14 @@ chrome.tabs.onUpdated.addListener(function (tabId, change) {
   if (change.status !== 'loading' && change.status !== 'complete') return;
   Object.keys(following).forEach(function (id) {
     var follow = following[id];
-    /* the clicked tab only briefly, so browsing on doesn't keep bringing the card back */
-    if (tabId !== follow.to && !(tabId === follow.from && Date.now() - follow.since < 8000)) return;
+    /* a page asked for in time counts however long it takes to come and to load */
+    var soon = Date.now() - follow.since < FOLLOW_TAB_MS;
+    if (tabId === follow.from) {
+      if (change.status === 'loading' && !follow.loading) follow.leaving = soon || follow.slow;
+      follow.loading = change.status === 'loading';
+      if (!follow.loading) follow.slow = false; /* it's here: the page after it isn't waited for */
+    }
+    if (tabId !== follow.to && !(tabId === follow.from && (soon || follow.leaving))) return;
     if (tabId === follow.waiting) clearTimeout(follow.timer); /* it's going somewhere: see then */
     if (tabId === follow.to) follow.loaded = change.status === 'complete';
     if (change.status === 'complete' && !follow.done[tabId]) cardOn(follow, tabId, true);

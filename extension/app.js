@@ -380,8 +380,10 @@
 
     /** Leaving the page (another tab or window) is moving on; coming back puts the new ones on screen. */
     function onVisibility() {
-        if (document.visibilityState === "visible") noteShown();
-        else {
+        if (document.visibilityState === "visible") {
+            noteShown();
+            rateAsk().catch(() => {});
+        } else {
             moveOn();
             queueRender(); /* nothing to fade while hidden */
         }
@@ -5279,10 +5281,18 @@
         toast("Your resume was removed from Jobsave.");
     }
 
-    /* ------------------------------------------------------ the offer ask */
+    /* ------------------------------------------------- asking for a rating */
 
-    /* a job's status set to Offer: a rating in the store (once rated, never again) or a tip, at most every 30 days */
-    const OFFER_KEY = "offerAsk";
+    /*
+     * A rating in the store Jobsave came from, asked for at two moments: once after a while of use (rateAsk),
+     * and when a job's status becomes Offer (offerAsk; or a tip). Never twice within 30 days, and never again
+     * once rated. Kept in chrome.storage.local: { at, rated, saved }, `saved` once rateAsk has asked.
+     */
+    const ASK_KEY = "offerAsk";
+    const ASK_EVERY_MS = 30 * DAY_MS;
+    /* "a while of use": this many saves, the first of them at least this many days ago */
+    const RATE_SAVES = 10;
+    const RATE_DAYS = 3;
 
     /** Where this copy of Jobsave came from, to rate it there; none when loaded unpacked. */
     function storeReview() {
@@ -5301,25 +5311,22 @@
         return null;
     }
 
-    async function offerAsk() {
-        const review = storeReview();
-        const tip = (window.JT_LINKS || {}).tip || "";
-        if (!review && !tip) return;
-        const saved = (await chrome.storage.local.get(OFFER_KEY))[OFFER_KEY] || {};
-        if (saved.rated) return;
-        if (saved.at && Date.now() - Date.parse(saved.at) < 30 * DAY_MS) return;
+    /** What was asked before, or null when it's too soon to ask again (or never to). */
+    async function askedBefore() {
+        const asked = (await chrome.storage.local.get(ASK_KEY))[ASK_KEY] || {};
+        const lately =
+            asked.at && Date.now() - Date.parse(asked.at) < ASK_EVERY_MS;
+        return asked.rated || lately ? null : asked;
+    }
+
+    async function showAsk(asked, heading, text, review, tip) {
         await chrome.storage.local.set({
-            [OFFER_KEY]: { at: new Date().toISOString(), rated: false },
+            [ASK_KEY]: Object.assign({}, asked, {
+                at: new Date().toISOString(),
+                rated: false,
+            }),
         });
-        $("#offerText").replaceChildren(
-            h("b", {}, "Congratulations on the offer!"),
-            " ",
-            review
-                ? "If Jobsave helped along the way, a rating on " +
-                      review.where +
-                      " helps other job seekers find it."
-                : "If Jobsave helped along the way, you can leave a tip.",
-        );
+        $("#offerText").replaceChildren(h("b", {}, heading), " ", text);
         $("#offerRate").hidden = !review;
         if (review) $("#offerRate").href = review.url;
         $("#offerTip").hidden = !tip;
@@ -5327,11 +5334,57 @@
         $("#offerBar").hidden = false;
     }
 
+    /** How many times jobs were saved. An import, a paste or a copied sheet adds many at once, and counts as one. */
+    const savesOf = (jobs) =>
+        new Set(jobs.map((j) => String(j.createdAt || "").slice(0, 16))).size;
+
+    /** Asks once there have been enough saves over a few days: as the page opens, or its tab is gone back to. */
+    async function rateAsk() {
+        const review = storeReview();
+        if (!review || document.visibilityState !== "visible") return;
+        const jobs = state.all.filter((j) => j.createdAt && !j.trashedAt);
+        if (savesOf(jobs) < RATE_SAVES) return;
+        const first = jobs.map((j) => j.createdAt).sort()[0];
+        if (Date.now() - Date.parse(first) < RATE_DAYS * DAY_MS) return;
+        /* one question at a time, and not behind something open */
+        if ($("dialog[open]") || $(".update-bar:not([hidden])")) return;
+        const asked = await askedBefore();
+        if (!asked || asked.saved) return;
+        await showAsk(
+            Object.assign({}, asked, { saved: true }),
+            "Is Jobsave helping your job search?",
+            "A rating on " +
+                review.where +
+                " helps other job seekers find it.",
+            review,
+            "",
+        );
+    }
+
+    async function offerAsk() {
+        const review = storeReview();
+        const tip = (window.JT_LINKS || {}).tip || "";
+        if (!review && !tip) return;
+        const asked = await askedBefore();
+        if (!asked) return;
+        await showAsk(
+            asked,
+            "Congratulations on the offer!",
+            review
+                ? "If Jobsave helped along the way, a rating on " +
+                      review.where +
+                      " helps other job seekers find it."
+                : "If Jobsave helped along the way, you can leave a tip.",
+            review,
+            tip,
+        );
+    }
+
     async function offerAnswered(rated) {
         $("#offerBar").hidden = true;
         if (rated)
             await chrome.storage.local.set({
-                [OFFER_KEY]: { at: new Date().toISOString(), rated: true },
+                [ASK_KEY]: { at: new Date().toISOString(), rated: true },
             });
     }
 
@@ -5637,11 +5690,15 @@
                 toast("Signed in. Your jobs are saved to your account.");
         } else if (location.hash === "#settings") openSettings();
         renderTopLinks();
+        const bars = [checkForUpdate().catch(() => {})];
         if (location.hash === "#site-access") {
             history.replaceState(null, "", location.pathname + location.search);
-            offerSiteAccess();
-        } else readSiteAccess().catch(() => {});
-        checkForUpdate().catch(() => {});
+            bars.push(offerSiteAccess());
+        } else bars.push(readSiteAccess().catch(() => {}));
+        /* a rating is asked for only once the other bars had their turn */
+        Promise.all(bars)
+            .then(rateAsk)
+            .catch(() => {});
         /* signed in: what changed on other computers comes down (it arrives as storage changes) */
         if (cloudReady())
             chrome.runtime.sendMessage({ type: "cloud-sync" }).catch(() => {});

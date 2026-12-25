@@ -176,8 +176,18 @@ function jtWritingOf(value) {
   return Object.keys(out).length ? out : null;
 }
 
+/**
+ * What identifies a job's posting (jobKey_), from its link. Saved jobs are compared by this too, not
+ * by the `key` stored with them, so jobs saved before a site's links were understood still match.
+ */
+var jtKeys = new Map(); /* link: key, as whole lists are compared */
 function jtKeyOf(job) {
-  return job.link ? jobKey_(job.link) : '';
+  if (!job.link) return '';
+  if (!jtKeys.has(job.link)) {
+    if (jtKeys.size > 5000) jtKeys.clear();
+    jtKeys.set(job.link, jobKey_(job.link));
+  }
+  return jtKeys.get(job.link);
 }
 
 /**
@@ -393,11 +403,11 @@ function jtFindDuplicate(jobs, job) {
   jobs = jobs.filter(function (j) { return !j.trashedAt; });
   var key = jtKeyOf(job);
   var i;
-  if (key) for (i = 0; i < jobs.length; i++) if (jobs[i].key === key) return jobs[i];
+  if (key) for (i = 0; i < jobs.length; i++) if (jtKeyOf(jobs[i]) === key) return jobs[i];
   /* without a job ID on one side (a link to Indeed's home page, or no link at all), the same title
      at the same company is the same job */
   var role = jtRoleOf(job);
-  if (role) for (i = 0; i < jobs.length; i++) if ((!key || !jobs[i].key) && jtRoleOf(jobs[i]) === role) return jobs[i];
+  if (role) for (i = 0; i < jobs.length; i++) if ((!key || !jtKeyOf(jobs[i])) && jtRoleOf(jobs[i]) === role) return jobs[i];
   return null;
 }
 

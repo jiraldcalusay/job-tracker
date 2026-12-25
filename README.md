@@ -5,9 +5,9 @@ A Chrome / Edge extension that saves the jobs you apply to on JobStreet, Indeed,
 ## What you get
 
 **Saving jobs**
-- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows its title and company and the sheet it went into, with **Undo**. If Apply takes you to the application, in the same tab or a new one, the card shows there too, once: the application's next steps (**Continue**) don't bring it back. On a company's own site that needs your OK first (see [What the extension can access](#what-the-extension-can-access)); until then, and on pages browsers keep extensions out of, such as PDFs, a desktop notification says it instead.
+- **Click Apply** on a job site (including **Apply with Indeed**): the job is saved right away. A card in the corner shows its title and company and the sheet it went into, with **Undo**. If Apply takes you to the application, in the same tab or a new one, the card shows there too, once: the application's next steps (**Continue**) don't bring it back. On career pages run by Greenhouse, Lever, Workday, SmartRecruiters, Workable or Ashby, **Submit application** saves the job too, for when you came straight to the form; a job you've already saved stays as it is, with no card. On a company's own site that needs your OK first (see [What the extension can access](#what-the-extension-can-access)); until then, and on pages browsers keep extensions out of, such as PDFs, a desktop notification says it instead.
 - **Settings > Confirmation card > Card style** chooses that card: **Default** (title, company and sheet, **Undo**, **Open Jobsave**), **Minimal** (one line, *Added to Jobsave*, with **Undo**) or **Hidden** (nothing on the page; the Jobsave icon in the toolbar shows a tick). Jobs you add yourself (right-click, toolbar button, shortcut) always get the full card. **Card appearance** makes the card Light, Dark or System (like your computer; the default), and **Test** shows a sample of the card you chose.
-- **Right-click** a job page: **Jobsave > Add this job**.
+- **Right-click** a job page: **Jobsave > Add this job**. It works on any website, and is the way to add a job on sites where Apply isn't noticed, such as Upwork.
 - The toolbar button, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>, or **Add manually** on the Jobsave page.
 - **Save jobs to**, in the toolbar button's window, chooses the sheet new jobs go into, however you save them. It's the sheet open on the Jobsave page, which switches to it too. When **Add this job** can't save the job, that window says why, with no desktop notification as well.
 
@@ -49,7 +49,7 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - **Writing** (once it's set up, see [Writing with AI](#writing-with-ai)): **Cover letter**, **Interview prep**, **Follow-up email**, **Thank-you email** and **Form answers** for any job in your list, written from your resume and the job's posting. Open them from the job's details, from **Right-click > Write a cover letter**, or from **Cover letter** on the card after Apply. What's written is kept with the job: change it, copy it, or **Write it again**. Writing goes on if you close the details; a message says when it's ready.
 - It needs you to be signed in (Settings > Account) and a resume (**Settings > Resume**: paste it, or choose a PDF, Word .docx or text file). The resume stays in this browser; before it's sent, Jobsave leaves out email addresses, phone numbers, your address, age, birthday, civil status, religion, height, weight and ID numbers.
 - **Credits:** a cover letter, a follow-up or thank-you email, or a form answer uses 1, interview prep uses 2. Every account starts with 3 free. **Settings > Account** shows how many you have and sells more: ₱49 for 10, ₱149 for 35 and ₱349 for 90 (GCash, Maya, QR Ph or a card, through PayMongo), or US$5 for 40 and US$12 for 110 outside the Philippines (through Freemius). Credits don't expire. Writing that fails, or that Claude declines, uses none.
-- **An offer:** when you set a job's status to **Offer**, a bar congratulates you and asks for a rating in the store Jobsave came from, or a tip. It asks at most once every 30 days, and never again once you've rated it.
+- **Asking for a rating:** once you've saved about ten jobs (the first at least three days ago), a bar asks once for a rating in the store Jobsave came from. When you set a job's status to **Offer**, a bar congratulates you and asks for a rating, or a tip. It never asks twice within 30 days, and never again once you've rated it.
 
 **Export and import**
 - **Download CSV** or **Download Excel (.xlsx)** (real dates, clickable links, frozen header). The columns are in the order you've arranged them in the table, then a **Favorite** column (Yes for favorites). Hidden columns are included, so a download is a full copy, and **Import CSV** reads the favorites back.
@@ -57,6 +57,7 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - Select rows with their checkboxes and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd> on Mac) to copy them for Google Sheets, or to paste into another of your sheets with <kbd>Ctrl</kbd>+<kbd>V</kbd>. When editing a cell or selecting text, the shortcut copies that text as usual.
 - **Import CSV** brings in a list from a spreadsheet into the open sheet, skipping jobs it already has.
 - Downloads and copies take the open sheet's jobs.
+- **Rather keep a spreadsheet?** Jobsave's website has a [free template](https://jiraldcalusay.github.io/job-tracker/job-application-tracker-template.html) for Excel and Google Sheets with the same columns and statuses. **Import CSV** reads a CSV saved from it, so you can move over later.
 
 ## Install
 
@@ -81,7 +82,7 @@ Signed out, nothing is sent anywhere. Signed in, your jobs go only to the Supaba
 
 ## What the extension can access
 
-- **Job sites** (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, Greenhouse, Lever, Workday, SmartRecruiters, Workable, Ashby): to notice Apply clicks and read jobs.
+- **Job sites** (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, Greenhouse, Lever, Workday, SmartRecruiters, Workable, Ashby): to notice clicks on Apply (and on a career page's **Submit application**) and read jobs.
 - **All other websites**, only if you allow it: to show the card on the page Apply takes you to, often a company's own site. Jobsave asks the first time it's needed: after an Apply that leads to such a site, the desktop notification offers **Show the card on every site**, and the Jobsave page shows a bar with **Allow** and **Not now**; Chrome then asks you to confirm. It's also a switch in **Settings > Confirmation card > Show the card on every site**, which takes it back too. Those pages aren't read; Jobsave reads one only when you right-click it or use the toolbar button there (that click gives it the page). Versions before 1.12.0 had this access from the start, and keep it after updating.
 - **Alarms** (a check for changes from your other computers every 5 minutes): only for Settings > Account. Signing in happens in the Jobsave tab itself: it goes to Google and comes back to the extension's small `signin.html` page, which only Google's and Supabase's sign-in pages may send you to.
 
@@ -151,6 +152,7 @@ The server's tests (`test/ai-server.test.mjs`) run the real handlers against sta
 npm install
 npm test                  # all tests
 npm run build:extension   # after changing src/Job.js or src/Bookmarklet.js (also copies the fonts, and the landing page's fonts and icons); then reload the extension
+npm run build:template    # after changing a column, a status or a label's color: the website's spreadsheet template
 npm run package           # dist/jobsave-<version>.zip, the file to upload to the Chrome Web Store or Edge Add-ons
 npm run package -- --no-ai   # the same, with writing turned off in the zip (extension/ keeps its setting)
 ```
@@ -159,7 +161,9 @@ npm run package -- --no-ai   # the same, with writing turned off in the zip (ext
 
 The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 
-**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Edge Add-ons listing and the tip page). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Edge Add-ons listing and the tip page). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs og-image`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+
+**The free template** is on its own page, `docs/job-application-tracker-template.html`, for people who search for a job tracker spreadsheet. `npm run build:template` writes the file itself (`docs/assets/job-application-tracker-template.xlsx`) from the extension's columns, statuses and colors. The page's pictures are HTML, with made-up jobs; its share picture is drawn by `node design/og-image/render.mjs og-template`. A new page goes in `docs/sitemap.xml` too.
 
 **The Chrome Web Store listing** is in `store/`: `listing.md` holds what goes into each part of the store's dashboard (description, permission justifications, privacy answers, test instructions, and what to do before submitting), and `store/images/` the store icon, five screenshots and two promo tiles. `node design/store/render.mjs` draws the pictures again from the real extension, with made-up jobs, in headless Chrome and a throwaway profile, so your own jobs are never touched.
 
@@ -175,6 +179,8 @@ To fill the table with made-up jobs, open the Jobsave page with `?dev` at the en
 | `supabase/schema.sql` | The Supabase table, its row-level security, limits and account deletion; run in the project's SQL Editor |
 | `extension/signin.*` | Where Google sends the tab back after signing in |
 | `scripts/package-extension.mjs` | Builds the store upload (`npm run package`) |
+| `scripts/build-template.mjs` | Builds the website's spreadsheet template (`npm run build:template`) |
+| `scripts/zip.mjs` | Writes zip files, for those two |
 | `extension/store.js` | The job list in extension storage, and the status colors |
 | `extension/dev.js` | Made-up jobs for the developer button (`app.html?dev`) |
 | `extension/export.js` | CSV, Excel (.xlsx) and copy-for-Sheets export; CSV import |
@@ -183,5 +189,5 @@ To fill the table with made-up jobs, open the Jobsave page with `?dev` at the en
 | `src/Bookmarklet.js` | Reads job details from a page (copied to `extension/extractor.js`) |
 | `src/Job.js` | Clean-up rules: links, salary, duplicates (copied to `extension/job.js`) |
 | `src/Brand.js` | The logo (Keepsake: a J whose dot is a bookmark): its path and colors. The extension build draws the pages' J, the toolbar icons and the app icon from it, and the landing page's icons |
-| `docs/` | The landing page (`index.html`, `styles.css`, `script.js`) and the privacy policy (`privacy.html`); `docs/assets` holds its fonts and icons (copied by the build) and its share picture |
+| `docs/` | The website: the landing page (`index.html`, `styles.css`, `script.js`), the free template's page (`job-application-tracker-template.html`), the privacy policy (`privacy.html`), and `sitemap.xml`, the list of pages for search engines; `docs/assets` holds its fonts and icons (copied by the build), the template and the share pictures |
 | `store/`, `design/store/` | The Chrome Web Store listing's text (`listing.md`) and pictures (`images/`), and the pages and script that draw the pictures |

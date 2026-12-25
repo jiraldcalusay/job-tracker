@@ -19,19 +19,19 @@ var SITES_ = [
   { name: 'Upwork', kind: 'upwork', host: /(^|\.)upwork\.com$/, remote: true },
   { name: 'Jobstreet', kind: 'seek', host: /(^|\.)jobstreet\.(com|co)(\.[a-z]{2})?$/, blocksServers: true },
   { name: 'JobsDB', kind: 'seek', host: /(^|\.)jobsdb\.com$/, blocksServers: true },
-  { name: 'SEEK', kind: 'seek', host: /(^|\.)seek\.(com\.au|co\.nz)$/, blocksServers: true },
+  { name: 'SEEK', kind: 'seek', host: /(^|\.)seek\.(com|com\.au|co\.nz)$/, blocksServers: true },
   { name: 'Indeed', kind: 'indeed', host: /(^|\.)indeed\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/, blocksServers: true },
   { name: 'LinkedIn', kind: 'linkedin', host: /(^|\.)linkedin\.com$/ },
-  { name: 'Glassdoor', host: /(^|\.)glassdoor\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/ },
-  { name: 'Kalibrr', host: /(^|\.)kalibrr\.(com|id)$/ },
-  { name: 'OnlineJobs.ph', host: /(^|\.)onlinejobs\.ph$/ },
-  { name: 'Bossjob', host: /(^|\.)bossjob\.(com|ph)$/ },
-  { name: 'Greenhouse', host: /(^|\.)greenhouse\.io$/ },
-  { name: 'Lever', host: /(^|\.)lever\.co$/ },
-  { name: 'Workday', host: /(^|\.)myworkdayjobs\.com$/ },
-  { name: 'SmartRecruiters', host: /(^|\.)smartrecruiters\.com$/ },
-  { name: 'Workable', host: /(^|\.)workable\.com$/ },
-  { name: 'Ashby', host: /(^|\.)ashbyhq\.com$/ },
+  { name: 'Glassdoor', kind: 'glassdoor', host: /(^|\.)glassdoor\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/ },
+  { name: 'Kalibrr', kind: 'kalibrr', host: /(^|\.)kalibrr\.(com|id)$/ },
+  { name: 'OnlineJobs.ph', kind: 'onlinejobs', host: /(^|\.)onlinejobs\.ph$/, remote: true },
+  { name: 'Bossjob', kind: 'bossjob', host: /(^|\.)bossjob\.(com|ph)$/ },
+  { name: 'Greenhouse', kind: 'greenhouse', host: /(^|\.)greenhouse\.io$/ },
+  { name: 'Lever', kind: 'lever', host: /(^|\.)lever\.co$/ },
+  { name: 'Workday', kind: 'workday', host: /(^|\.)myworkday(jobs|site)\.com$/ },
+  { name: 'SmartRecruiters', kind: 'smartrecruiters', host: /(^|\.)smartrecruiters\.com$/ },
+  { name: 'Workable', kind: 'workable', host: /(^|\.)workable\.com$/ },
+  { name: 'Ashby', kind: 'ashby', host: /(^|\.)ashbyhq\.com$/ },
   { name: 'Facebook', host: /(^|\.)facebook\.com$/ },
 ];
 
@@ -98,6 +98,7 @@ function firstUrlIn_(text) {
  *   ph.jobstreet.com/...?jobId=123      becomes  https://ph.jobstreet.com/job/123
  *   ph.indeed.com/jobs?q=...&vjk=abc    becomes  https://ph.indeed.com/viewjob?jk=abc
  *   linkedin.com/jobs/search/?currentJobId=1   becomes  https://www.linkedin.com/jobs/view/1/
+ *   jobs.lever.co/acme/<id>/apply       becomes  https://jobs.lever.co/acme/<id> (see platformJob_)
  * Other sites keep their link, minus click-tracking parameters and #fragments.
  */
 function canonicalJobUrl_(input) {
@@ -119,6 +120,9 @@ function canonicalJobUrl_(input) {
   } else if (kind === 'upwork') {
     id = upworkJobId_(u.path);
     if (id) return 'https://www.upwork.com/jobs/~' + id;
+  } else {
+    var named = platformJob_(kind, u);
+    if (named) return named.link;
   }
   var query = u.query.replace(/^\?/, '').split('&').filter(function (kv) {
     return kv && !TRACKING_PARAM_.test(safeDecode_(kv.split('=')[0]));
@@ -142,6 +146,53 @@ function upworkJobId_(path) {
 }
 
 /**
+ * The job an address names on a career platform or a smaller board, as { link, id }: the same for its
+ * posting, its form ("/apply", "/application") and the frame a company's own site shows it in. null
+ * when the address names no job, such as a list of them.
+ */
+function platformJob_(kind, u) {
+  var site = u.protocol + '://' + u.host + (u.port ? ':' + u.port : '');
+  var path = u.path.replace(/\/+$/, '');
+  var named = function (m, end) { return m ? { link: site + m[0] + (end || ''), id: m[1] } : null; };
+  switch (kind) {
+    case 'greenhouse':
+      var token = digitsId_(u.params.token);
+      if (/\/embed\/job_app$/.test(path) && token) {
+        return { link: site + (u.params['for'] ? '/' + encodeURIComponent(u.params['for']) + '/jobs/' + token : path + '?token=' + token), id: token };
+      }
+      return named(/^\/[^\/]+\/jobs\/(\d+)/.exec(path));
+    case 'lever':
+    case 'ashby':
+      return named(/^\/[^\/]+\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(path));
+    case 'workable':
+      return named(/^(?:\/[^\/]+)?\/j\/([0-9a-z]{6,})/i.exec(path), '/') || named(/^\/view\/([0-9a-z]{10,})(?:\/[^\/]+)?/i.exec(path));
+    case 'smartrecruiters':
+      return named(/^\/[^\/]+\/(\d{6,})(?:-[^\/]*)?/.exec(path));
+    case 'kalibrr':
+      return named(/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/c\/[^\/]+\/jobs\/(\d+)(?:\/(?!apply(?:\/|$))[^\/]+)?/i.exec(path));
+    case 'onlinejobs':
+      return named(/^\/jobseekers\/job\/(?:[^\/]*-)?(\d{3,})$/i.exec(path));
+    case 'bossjob':
+      return named(/^(?:\/[a-z]{2}(?:-[a-z]{2,4})?)?\/job\/(?:[^\/]*-)?(\d{3,})(?=\/|$)/i.exec(path));
+    case 'glassdoor':
+      var listing = digitsId_(u.params.jl) || digitsId_(u.params.jobListingId);
+      return listing ? { link: site + (/^\/job-listing\/[^\/]+$/.test(path) ? path : '/job-listing/j') + '?jl=' + listing, id: listing } : null;
+    case 'workday':
+      /* /[language/]<site>/job/<place>/<Title>_<ID>[/apply/...] or .../details/<Title>_<ID>. The ID is
+         the employer's own, so it goes with the employer (first in the address) */
+      var parts = path.split('/');
+      var from = Math.max(parts.indexOf('job'), parts.indexOf('details'));
+      var at = 0;
+      for (var i = from + 1; from > 0 && i < parts.length && parts[i] !== 'apply'; i++) if (/._[^_]+$/.test(parts[i])) at = i;
+      if (!at) return null;
+      var employer = u.host.split('.')[0];
+      if (/^wd\d+$/.test(employer)) employer = parts[parts.indexOf('recruiting') + 1] || employer;
+      return { link: site + parts.slice(0, at + 1).join('/'), id: employer + ':' + parts[at].split('_').pop() };
+  }
+  return null;
+}
+
+/**
  * Identity used to spot duplicates: "seek:81234567", "indeed:abc123...", or the cleaned link.
  * "" when the link names no job, such as Indeed's home page.
  */
@@ -158,9 +209,13 @@ function jobKey_(url) {
   if (kind === 'indeed' && /^(\/(m\/)?(jobs\/?)?)?$|^\/q-[^\/]*\.html$/i.test(u.path)) return '';
   if (kind === 'linkedin' && (m = /\/jobs\/view\/(\d+)/.exec(u.path))) return 'linkedin:' + m[1];
   if (kind === 'upwork' && (m = upworkJobId_(u.path))) return 'upwork:' + m;
-  /* nor from a JobStreet, LinkedIn or Upwork address without a job number: a home page or a list,
-     with the job open beside or over it */
-  if (kind === 'seek' || kind === 'linkedin' || kind === 'upwork') return '';
+  if ((m = platformJob_(kind, u))) return kind + ':' + m.id.toLowerCase();
+  /* a company's own page for its job on Greenhouse or Ashby */
+  if (digitsId_(u.params.gh_jid)) return 'greenhouse:' + u.params.gh_jid;
+  if (/^[0-9a-f-]{36}$/i.test(u.params.ashby_jid || '')) return 'ashby:' + u.params.ashby_jid.toLowerCase();
+  /* nor from any other site's address without a job number: a home page or a list, with the job open
+     beside or over it */
+  if (kind && kind !== 'indeed') return '';
   return (u.host.replace(/^www\./, '') + u.path.replace(/\/+$/, '') + u.query).toLowerCase();
 }
 
@@ -270,6 +325,12 @@ function formatSalary_(text) {
   s = s.replace(/\bPHP\s?(?=\d)/gi, '\u20b1').replace(/(^|[\s(\u2013-])P\s?(?=\d{1,3}(,\d{3})+)/g, '$1\u20b1');
   // Indeed puts the job type on the same line: "PHP 300 - PHP 434 an hour - Permanent, Full-time".
   s = s.replace(/\s*[\-\u2013\u2014|\u00b7]\s*(?:full[- ]?time|part[- ]?time|permanent|temporary|contract|internship|freelance|regular|probationary|project[- ]based|casual|seasonal|fixed[- ]term)\b.*$/i, '');
+  // Glassdoor's "(Employer est.)", and what comes after the pay: "$150K - $200K • Offers Equity".
+  s = s.replace(/\s*\((?:employer|glassdoor) est\.?\)/i, '').replace(/\s*•.*$/, '');
+  // "₱18-30K" is ₱18K to ₱30K, and "₱50,000 PHP" says it twice.
+  s = s.replace(/(^|[^\d.,])(\d{1,3})(\s?[-\u2013]\s?\d{1,3})([kK])\b/, '$1$2$4$3$4').replace(/^(\u20b1.*\d[kKmM]?)\s*PHP\b/i, '$1');
+  // "₱18K - 30K": the currency on both amounts, as everywhere else (not on the hours in "₱500 - 8 hours").
+  s = s.replace(/^((?:S|A|C|HK|NZ)?\$|[\u20b1\u20ac\u00a3\u20b9\u00a5\u0e3f]|RM|Rp)(\s?)(\d[\d,.]*[kKmM]?\s*[-\u2013]\s*)(?=\d[\d,.]*[kKmM]?\s*(?:$|[\/(+]|(?:per|an?|p\.?a|usd|php|[a-z]+ly)\b))/i, '$1$2$3$1$2');
   // "$100K/yr - $120K/yr": take the period off each amount and say it once at the end.
   var unit = '';
   s = s.replace(/(\d(?:\s?[kKmM]\b)?)\s*\/\s*(mo|mon|month|yr|year|hr|hour|wk|week|day)\b\.?/gi, function (m, num, u) {
@@ -282,7 +343,7 @@ function formatSalary_(text) {
   s = s.replace(/\s*(?:\ban?\s+|\bper\s+|\/\s*)(hour|hr|day|week|wk|year|yr)\b\.?\s*$/i, function (m, u) {
     return ' per ' + ({ hr: 'hour', yr: 'year', wk: 'week' }[u.toLowerCase()] || u.toLowerCase());
   });
-  return cleanText_(s);
+  return cleanText_(s).replace(/^(\S+) \u2013 \1(?=\s|$)/, '$1'); /* "$125,000 - $125,000" */
 }
 
 /** Salary from structured data (schema.org JobPosting) in the same style. */
@@ -308,7 +369,9 @@ function formatAmount_(n) {
 /* ----------------------------------------------------------------- emails */
 
 var EMAIL_RE_ = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,24}/gi;
-var EMAIL_IGNORE_RE_ = /[@.](jobstreet|seek|jobsdb|indeed|linkedin|glassdoor|example|sentry|wixpress|googleusercontent)\.|^(no-?reply|donotreply|do-not-reply|privacy|abuse)@|\.(png|jpe?g|gif|svg|webp)$/i;
+/* not a job site's own, a no-reply, or one for other matters that postings end with: privacy, security,
+   "to request an accommodation" */
+var EMAIL_IGNORE_RE_ = /[@.](jobstreet|seek|jobsdb|indeed|linkedin|glassdoor|example|sentry|wixpress|googleusercontent)\.|^(no-?reply|donotreply|do-not-reply|abuse|security|dpo|legal|compliance)@|^[^@]*(privacy|accommodat|accessib|gdpr|data-?protection|phishing|fraud|scam)[^@]*@|\.(png|jpe?g|gif|svg|webp)$/i;
 
 function emailsIn_(text) {
   return (String(text || '').match(EMAIL_RE_) || []).filter(function (e) { return !EMAIL_IGNORE_RE_.test(e); }).slice(0, 5);

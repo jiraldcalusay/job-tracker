@@ -1,10 +1,20 @@
 # Jobsave in the Chrome Web Store
 
-What goes into each part of the Chrome Web Store dashboard for Jobsave 1.20.0, the first release, with writing turned off (its server isn't deployed yet), ready to paste. The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
+What goes into each part of the Chrome Web Store dashboard for Jobsave, ready to paste. It was written for 1.20.0, the first release, with writing turned off (its server isn't deployed yet); for a new version, see "Uploading a new version". The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
 
 Redraw the pictures with `node design/store/render.mjs` after the extension's look changes, and build the package with `npm run package -- --no-ai` (plain `npm run package` once the writing server is deployed).
 
-## Before you submit
+## Uploading a new version
+
+For 1.20.2, which saves jobs properly on every site it lists (many career pages, Kalibrr and LinkedIn's newer pages were read wrong or not at all). It has everything in 1.20.1 too, which asks for a rating once someone has saved about ten jobs:
+
+1. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.20.2.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
+2. **Put the new privacy policy online first** (dated December 25, 2026): push `docs/` to `main`. It says that a career page's **Submit application** button counts as applying, which is new in this version.
+3. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
+4. **Paste two texts again**, which now say the same: the **Host permissions** justification (Privacy practices tab) and the description (Store listing tab; only its "Private by default" lines changed). The other answers still hold: nothing new is kept or sent.
+5. **Submit for review.** People keep the version they have until the new one is approved; then Chrome updates it by itself, and their lists stay. The two new addresses, `au.seek.com` and `nz.seek.com` (where SEEK moved), don't ask anyone for permission again: Chrome counts them with the SEEK addresses Jobsave already has.
+
+## Before you submit (the first release, done)
 
 1. **Check that the privacy policy opens:** https://jiraldcalusay.github.io/job-tracker/privacy.html, dated December 22, 2026 (the one that says postings are kept). Reviewers check it. GitHub Pages is on (branch `main`, folder `/docs`) and shows what's pushed to `main`.
 2. **Turn off email sign-in** in Supabase (Authentication > Sign In / Providers > Email), so accounts are made only with Google, as the listing and the privacy policy say.
@@ -57,7 +67,7 @@ Take it anywhere
 • Optional: sign in with Google to keep your list in your account and open it on another computer
 
 Private by default
-Your list is kept in your browser. Jobsave reads a job page only when you click Apply or ask it to add the job, and nothing leaves your computer unless you sign in. No ads, no analytics, no tracking.
+Your list is kept in your browser. Jobsave reads a job page only when you apply or ask it to add the job, and nothing leaves your computer unless you sign in. No ads, no analytics, no tracking.
 
 Jobsave is free.
 
@@ -147,10 +157,10 @@ Keeps the user's job list, sheets and table layout in chrome.storage.local, and 
 A job search can mean hundreds of saved jobs, each with its posting's text (up to 12,000 characters) and notes, kept for months. chrome.storage.local is otherwise limited to 10 MB; reaching it would make saving new jobs fail.
 ```
 
-**Host permissions** (the 19 job-site patterns, and the optional all-sites access)
+**Host permissions** (the 21 job-site patterns, and the optional all-sites access)
 
 ```text
-Jobsave's content script runs on the job sites listed in the manifest (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, and Greenhouse, Lever, Workday, SmartRecruiters, Workable and Ashby career pages) to notice when the user clicks an Apply button. Only then does it read that job's details from the page and save them to the user's list.
+Jobsave's content script runs on the job sites listed in the manifest (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, and Greenhouse, Lever, Workday, SmartRecruiters, Workable and Ashby career pages) to notice when the user clicks an Apply button or, on the career pages, the button that sends the application ("Submit application"). Only then does it read that job's details from the page and save them to the user's list.
 
 Access to all sites (*://*/*) is optional and requested at run time, only after the user agrees from a notification or in Settings. Many applications continue on a company's own site after Apply; with this access Jobsave draws its confirmation card there. It does not read those pages. The user can turn it off in Settings.
 ```
@@ -168,7 +178,7 @@ The store asks you to declare data Jobsave handles even when it stays on the com
 | Personally identifiable information | Yes | The sign-in email address, and the contact names and emails the user saves with a job (some come from the posting). |
 | Authentication information | Yes | The sign-in session (access and refresh tokens), kept in the browser and sent to the account server. |
 | Website content | Yes | The job details read from job pages: company, title, salary, location, work setup, link, and the posting's text, kept with each job. |
-| User activity | Yes | On job sites, Jobsave listens for clicks to notice an Apply button. |
+| User activity | Yes | On job sites, Jobsave listens for clicks to notice an Apply button, or a career page's Submit application button. |
 | Web history | No | Jobsave keeps the links of jobs the user saves, not a list of pages they visit. This is a judgement call: tick it if you'd rather declare too much. |
 | Health, Financial and payment, Personal communications, Location | No | None handled. A job's salary and location are about the job, not the user. |
 
@@ -209,7 +219,7 @@ Access to all sites is optional and is requested only after the user agrees. It 
 
 ## Review
 
-The 19 job-site permissions and the optional access to all sites may send Jobsave to a longer, in-depth review. The justifications above answer what reviewers ask about them.
+The 21 job-site permissions and the optional access to all sites may send Jobsave to a longer, in-depth review. The justifications above answer what reviewers ask about them.
 
 ## Microsoft Edge Add-ons
 
