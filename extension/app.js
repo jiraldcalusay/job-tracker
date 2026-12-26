@@ -675,7 +675,6 @@
                 ? "Filter: "
                 : "Filter by status: ") + current.label,
         );
-        $("#statusFilter").hidden = !state.jobs.length;
     }
 
     function chooseStatus(value) {
