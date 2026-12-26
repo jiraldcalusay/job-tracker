@@ -50,9 +50,15 @@ function refresh() {
   return ask({ type: 'status' }).then(render).catch(function (e) { note('err', e.message); });
 }
 
-function setAdding(on) {
-  $('#addBtn').disabled = on;
-  $('#addBtn').querySelector('span').textContent = on ? 'Adding…' : 'Add this job';
+/* the two ways to save the job on the page: as applied to, or for later (To apply, without a date) */
+var WAYS = {
+  addBtn: { type: 'add-active-tab', label: 'Add this job', busy: 'Adding…' },
+  laterBtn: { type: 'save-for-later', label: 'Save for later', busy: 'Saving…' },
+};
+
+function setAdding(id, on) {
+  Object.keys(WAYS).forEach(function (k) { $('#' + k).disabled = on; });
+  $('#' + id).querySelector('span').textContent = on ? WAYS[id].busy : WAYS[id].label;
 }
 
 /* a sheet just chosen is kept before a job is added */
@@ -65,18 +71,19 @@ $('#sheetPick').addEventListener('change', function () {
     .catch(function (e) { note('err', e.message); return refresh(); });
 });
 
-$('#addBtn').addEventListener('click', function () {
-  setAdding(true);
+function save(id) {
+  setAdding(id, true);
   note('', '');
   choosing
-    .then(function () { return ask({ type: 'add-active-tab' }); })
+    .then(function () { return ask({ type: WAYS[id].type }); })
     .then(function (r) {
       note(r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'err' : 'warn', [r.heading, r.line].filter(Boolean).join(': '));
       return refresh();
     })
     .catch(function (e) { note('err', e.message); })
-    .then(function () { setAdding(false); });
-});
+    .then(function () { setAdding(id, false); });
+}
+Object.keys(WAYS).forEach(function (id) { $('#' + id).addEventListener('click', function () { save(id); }); });
 
 $('#autoApply').addEventListener('change', function () {
   ask({ type: 'set-auto', value: $('#autoApply').checked }).catch(function (e) { note('err', e.message); });

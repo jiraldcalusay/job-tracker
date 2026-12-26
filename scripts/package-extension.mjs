@@ -9,6 +9,9 @@
  * Writing with AI (cloud-config.js `ai`) ships as it's set, unless the writing server isn't
  * deployed: then it refuses, since every cover letter would fail. `npm run package -- --no-ai`
  * builds with writing off in the zip alone; extension/ keeps its own setting.
+ *
+ * The Feedback form ships either way: without its server (supabase/feedback.sql) it offers an email
+ * instead, so that is only a note here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +57,23 @@ if (writing) {
     /* not process.exit(): on Windows it trips over fetch's handles still closing */
     process.exitCode = 1;
     refused = true;
+  }
+}
+
+/* feedback: a "check" keeps and sends nothing, it only says whether the form's server is ready */
+if (url && !refused) {
+  const key = (/anonKey:\s*'([^']+)'/.exec(config) || [])[1] || '';
+  try {
+    const res = await fetch(url + '/rest/v1/rpc/send_feedback', {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kind: 'check', p_message: '' }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const ready = res.ok && (await res.json()).ok === true;
+    if (!ready) console.warn('Note: feedback by email isn\'t set up yet (README, "Feedback by email"). Until it is, the Feedback form offers to write an email instead.');
+  } catch (e) {
+    console.warn("Note: couldn't check whether feedback by email is set up (" + e.message + ').');
   }
 }
 

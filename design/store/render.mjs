@@ -25,10 +25,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SHOTS = [
   { file: 'screenshot-1.png', raw: 'apply', title: 'Click Apply, and Jobsave saves the job' },
   { file: 'screenshot-2.png', raw: 'list', title: 'Every job you apply to, in one list' },
-  { file: 'screenshot-3.png', raw: 'status', title: 'Change a status in one click' },
-  { file: 'screenshot-4.png', raw: 'export', title: 'Download Excel or CSV, or copy into Google Sheets' },
-  { file: 'screenshot-5.png', raw: 'dark', title: 'Light or dark, and up to three sheets' },
+  { file: 'screenshot-3.png', raw: 'board', title: 'Drag jobs along, from Applied to Offer' },
+  { file: 'screenshot-4.png', raw: 'stats', title: 'See how your search is going' },
+  { file: 'screenshot-5.png', raw: 'export', title: 'Download Excel or CSV, or copy into Google Sheets' },
 ];
+
+/* The day the pictures show, so they come out the same whenever they're drawn: what is due a follow-up, and
+   the weeks under Stats, count from today. */
+const TODAY = '2026-12-11T10:00:00';
+const CLOCK = `(() => { const Real = Date; const ahead = new Real('${TODAY}').getTime() - Real.now();
+  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + ahead); } static now() { return Real.now() + ahead; } }; })()`;
 
 /* The mouse pointer drawn into a capture (the same one as on posting.html); its tip is at 2, 1.5. */
 const POINTER = '<svg viewBox="0 0 20 24" width="20" height="24" aria-hidden="true"><path d="M2 1.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6.2z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -40,29 +46,49 @@ const JOBS = [
   ['Globex', 'Data Engineer', 'Indeed', '₱70,000 – ₱85,000', 'Interview scheduled', '2026-12-10', '2026-12-16', 'Remote', false, 'Second interview with the team lead'],
   ['Initech', 'QA Lead', 'LinkedIn', '', 'Applied', '2026-12-10', '', 'On-site'],
   ['Vandelay Industries', 'Operations Analyst', 'Kalibrr', '₱45,000 – ₱55,000', 'Applied', '2026-12-09', '', 'On-site'],
-  ['Fabrikam', 'Product Analyst', 'Jobstreet', '₱55,000 – ₱70,000', 'Waiting for response', '2026-12-08', '', 'Hybrid'],
-  ['Wide World Importers', 'Data Analyst', 'OnlineJobs.ph', '₱40,000 – ₱50,000', 'Waiting for response', '2026-12-05', '', 'Remote'],
-  ['Hooli', 'Frontend Developer', 'LinkedIn', '₱80,000 – ₱100,000', 'Interviewed', '2026-12-03', '2026-12-09', 'Remote', false, 'Take-home test sent back'],
+  ['Hooli', 'Frontend Developer', 'LinkedIn', '₱80,000 – ₱95,000', 'Interviewed', '2026-12-03', '2026-12-09', 'Remote', false, 'Take-home test sent back'],
   ['Umbrella Health', 'Machine Learning Engineer', 'Jobstreet', '₱110,000 – ₱140,000', 'Offer', '2026-12-01', '2026-12-07', 'Hybrid', true, 'Offer letter by Dec 15'],
+  ['Fabrikam', 'Product Analyst', 'Jobstreet', '₱55,000 – ₱70,000', 'Waiting for response', '2026-11-28', '', 'Hybrid'],
   ['Contoso', 'Backend Developer', 'Indeed', '₱65,000 – ₱80,000', 'Rejected', '2026-11-27', '', 'On-site'],
+  ['Wide World Importers', 'Data Analyst', 'OnlineJobs.ph', '₱40,000 – ₱50,000', 'Waiting for response', '2026-11-24', '', 'Remote'],
   ['Litware', 'Business Analyst', 'Glassdoor', '', 'Withdrawn', '2026-11-25', '', 'On-site'],
   ['Tailspin Toys', 'UX Designer', 'LinkedIn', '', 'To apply', '', '', 'Remote', true],
+  /* the weeks before, for Stats */
+  ['Proseware', 'Data Engineer', 'Jobstreet', '₱75,000 – ₱90,000', 'Interviewed', '2026-11-18', '2026-11-26', 'Hybrid'],
+  ['Trey Research', 'Research Analyst', 'LinkedIn', '', 'Rejected', '2026-11-18', '', 'Remote'],
+  ['Relecloud', 'Cloud Engineer', 'Indeed', '₱85,000 – ₱100,000', 'Rejected', '2026-11-16', '', 'Remote'],
+  ['Woodgrove Bank', 'Systems Analyst', 'Jobstreet', '₱60,000 – ₱72,000', 'Rejected', '2026-11-12', '2026-11-19', 'On-site'],
+  ['Coho Winery', 'Digital Marketer', 'Jobstreet', '', 'Rejected', '2026-11-11', '', 'On-site'],
+  ['Lamna Healthcare', 'Data Analyst', 'Indeed', '₱50,000 – ₱62,000', 'Rejected', '2026-11-10', '', 'Hybrid'],
+  ['Alpine Ski House', 'Web Developer', 'LinkedIn', '', 'Withdrawn', '2026-11-04', '', 'Remote'],
+  ['Consolidated Messenger', 'Support Engineer', 'Jobstreet', '₱45,000 – ₱55,000', 'Rejected', '2026-11-03', '', 'On-site'],
+  ['Munson’s Pickles', 'Operations Analyst', 'Jobstreet', '', 'Rejected', '2026-10-28', '', 'On-site'],
+  ['VanArsdel', 'Junior Data Engineer', 'Indeed', '₱48,000 – ₱58,000', 'Rejected', '2026-10-27', '2026-11-05', 'Hybrid'],
+  ['Tailwind Traders', 'Business Analyst', 'Jobstreet', '₱52,000 – ₱64,000', 'Rejected', '2026-10-26', '', 'Hybrid'],
+  ['Fourth Coffee', 'IT Support', 'Indeed', '', 'Rejected', '2026-10-20', '', 'On-site'],
+  ['Blue Yonder Airlines', 'QA Analyst', 'LinkedIn', '₱55,000 – ₱66,000', 'Rejected', '2026-10-14', '', 'Hybrid'],
+  ['City Power & Light', 'Data Analyst', 'Jobstreet', '', 'Rejected', '2026-10-13', '', 'On-site'],
 ];
 
 function storage() {
   const out = {};
   JOBS.forEach(([company, title, source, salary, status, applied, interview, workSetup, favorite, notes], i) => {
     const id = 'store-' + String(i + 1).padStart(2, '0');
-    const at = new Date(Date.parse((applied || '2026-12-11') + 'T09:00:00Z') - i * 60000).toISOString();
+    /* nine in the morning, so before TODAY's ten: a later one would be highlighted as new */
+    const at = new Date(Date.parse((applied || '2026-12-11') + 'T09:00:00') - i * 60000).toISOString();
+    /* answered applications have when it came, for Stats' usual days to a reply */
+    const reply = { Rejected: 9, Interviewed: 5, 'Interview scheduled': 4, Offer: 4 }[status];
+    const later = (days) => new Date(Date.parse(at) + days * 86400000).toISOString();
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     out['job:' + id] = {
       id, company, title, source, link: 'https://jobs.example.com/' + slug + '-' + (4100 + i), salary, dateApplied: applied, status,
       contactPerson: '', contactEmail: '', interviewDate: interview, notes: notes || '', workSetup, location: 'Metro Manila', workType: 'Full-time',
       key: '', createdAt: at, updatedAt: at, sheet: 'main', ...(favorite ? { favorite: true } : {}),
+      ...(reply ? { history: [{ status: 'Waiting for response', at }, { status, at: later(reply + (i % 3)) }] } : {}),
     };
   });
   out.sheets = { list: [{ id: 'main', name: 'Job hunt' }, { id: 'freelance', name: 'Freelance' }, { id: 'abroad', name: 'Abroad' }], active: 'main', updatedAt: '2026-12-01T00:00:00.000Z' };
-  out.freshJobs = { at: new Date().toISOString(), ids: [] }; /* none of them highlighted as new */
+  out.freshJobs = { at: new Date(TODAY).toISOString(), ids: [] }; /* none of them highlighted as new */
   return out;
 }
 
@@ -72,6 +98,10 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsave-store-'));
 const ext = path.join(work, 'extension');
 const raw = path.join(work, 'raw');
 fs.cpSync(path.join(ROOT, 'extension'), ext, { recursive: true });
+/* as the store has it: writing with AI switched off (npm run package -- --no-ai), so the card has no
+   Cover letter button. Take this out once writing is released. */
+const cloudConfig = path.join(ext, 'cloud-config.js');
+fs.writeFileSync(cloudConfig, fs.readFileSync(cloudConfig, 'utf8').replace(/(\bai:\s*)true\b/, '$1false'));
 fs.mkdirSync(raw);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -125,6 +155,7 @@ async function open(url, { width, height, scale = 1 }) {
   await s('Runtime.enable');
   await s('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
   await s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await s('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   await s('Page.navigate', { url });
   await s('Page.bringToFront'); /* a tab behind another draws no frames */
   await sleep(1200);
@@ -183,24 +214,24 @@ try {
   await app.away();
   await app.shot(path.join(raw, 'list.png'));
 
-  /* the job applied to in the first screenshot, about to get an interview */
-  await app.click('#rows tr[data-id="store-01"] td[data-field="status"]');
-  await app.hover('.menu [data-status="Interview scheduled"] .pill');
-  await app.shot(path.join(raw, 'status.png'));
+  /* the board, the pointer on a card */
+  await app.click('#views [data-view="board"]');
+  await app.eval('document.activeElement.blur(), true'); /* no focus ring left on a button */
+  await app.hover('.job-card[data-id="store-03"] .card-open');
+  await app.shot(path.join(raw, 'board.png'));
   await app.unhover();
-  await app.key('Escape', 'Escape', 27);
+
+  await app.click('#views [data-view="stats"]');
+  await app.eval('document.activeElement.blur(), true');
+  await app.away();
+  await app.shot(path.join(raw, 'stats.png'));
+  await app.click('#views [data-view="table"]');
+  await app.eval('document.activeElement.blur(), true');
 
   await app.click('#exportBtn');
   await app.away();
   await app.shot(path.join(raw, 'export.png'));
   await app.key('Escape', 'Escape', 27);
-  await app.eval('document.activeElement.blur(), true'); /* no focus ring left on Export */
-
-  await app.eval(`chrome.storage.sync.set({ theme: 'dark' }).then(() => true)`);
-  await sleep(800);
-  await app.away();
-  await app.shot(path.join(raw, 'dark.png'));
-  await app.eval(`chrome.storage.sync.set({ theme: 'light' }).then(() => true)`);
 
   /* the card, as background.js draws it after Apply, on a made-up job site */
   const card = await app.eval(`chrome.runtime.sendMessage({ type: 'test-card' }).then((res) => {

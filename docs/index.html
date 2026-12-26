@@ -48,6 +48,10 @@
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="2.25" y="3.75" width="19.5" height="16.5" rx="2.25"/><path d="M2.25 9.75h19.5M2.25 15.75h19.5M8.25 9.75v10.5"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="2.25" y="3.75" width="6" height="16.5" rx="1.5"/><rect x="11.25" y="3.75" width="6" height="10.5" rx="1.5"/><path d="M21.75 5.25v6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.75 20.25v-7.5M9.75 20.25V3.75M15.75 20.25v-10.5M21.75 20.25v-4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.25a6 6 0 0 0-12 0c0 6.75-2.25 8.25-2.25 8.25h16.5S18 15 18 8.25"/><path d="M13.73 20.25a2 2 0 0 1-3.46 0"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.35-4.35"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></symbol>
   <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -405,6 +409,7 @@
         <div class="win app big" aria-hidden="true">
           <div class="app-top">
             <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
+            <span class="views"><span class="on"><svg class="i"><use href="#i-table"/></svg><b>Table</b></span><span><svg class="i"><use href="#i-board"/></svg><b>Board</b></span><span><svg class="i"><use href="#i-chart"/></svg><b>Stats</b></span></span>
             <span class="app-top-actions">
               <span class="ghost"><svg class="i"><use href="#i-help"/></svg>How to add jobs</span>
               <span class="ghost icon-only"><svg class="i"><use href="#i-settings"/></svg></span>
@@ -460,7 +465,7 @@
               <span class="c-ti">AI Engineer</span>
               <span class="c-st"><span class="pill tone-blue">Interview scheduled</span></span>
               <span class="c-da"><time data-days="-6" datetime="2026-12-05">Dec 5, 2026</time></span>
-              <span class="c-iv"><time data-days="2" datetime="2026-12-13">Dec 13, 2026</time></span>
+              <span class="c-iv"><time data-days="2" datetime="2026-12-13">Dec 13, 2026</time><i class="hint">in 2d</i></span>
               <span class="c-sa">₱90,000 – ₱120,000</span>
               <span class="c-ws">Hybrid</span>
               <span class="c-so">Jobstreet</span>
@@ -512,6 +517,21 @@
           </p>
         </li>
         <li>
+          <svg class="i" aria-hidden="true"><use href="#i-board"/></svg>
+          <h3>See it as a board</h3>
+          <p>A column for each stage, from To apply to Offer. Drag a job along as you hear back.</p>
+        </li>
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
+          <h3>Reminders</h3>
+          <p>A notification before an interview, and when an application has waited two weeks for a reply. You choose which, and how long.</p>
+        </li>
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>
+          <h3>See how it’s going</h3>
+          <p>Your applications week by week, how many got a reply, and which sites the replies came from.</p>
+        </li>
+        <li>
           <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
           <h3>Search, filter and sort</h3>
           <p>Find a job by any word, show one status at a time, and sort by any column.</p>
@@ -522,14 +542,14 @@
           <p>Star the jobs that matter most. They stay pinned above the rest, whatever the sort.</p>
         </li>
         <li>
-          <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
-          <h3>A trash, just in case</h3>
-          <p>Deleted jobs go to the trash, where you can restore them.</p>
-        </li>
-        <li>
           <svg class="i" aria-hidden="true"><use href="#i-sheet"/></svg>
           <h3>Up to three sheets</h3>
           <p>Keep separate lists, such as Local and Abroad. Move or copy jobs between them, or duplicate a sheet.</p>
+        </li>
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
+          <h3>A trash, just in case</h3>
+          <p>Deleted jobs go to the trash, where you can restore them. Ctrl+Z takes back your last changes.</p>
         </li>
       </ul>
       <p class="features-note">You can also move, resize and hide columns, and choose comfortable or compact rows.</p>
@@ -546,7 +566,7 @@
         <li>
           <svg class="i" aria-hidden="true"><use href="#i-mouse"/></svg>
           <h3>Right-click the page</h3>
-          <p>Choose Jobsave → Add this job.</p>
+          <p>Choose Jobsave → Add this job, or Save for later if you haven’t applied yet.</p>
         </li>
         <li>
           <svg class="i way-j" aria-hidden="true"><use href="#j"/></svg>
@@ -692,7 +712,11 @@
         </details>
         <details>
           <summary>Where is my list kept?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-          <p>In your browser, and in your Google account too if you sign in.</p>
+          <p>In your browser, and in your Jobsave account too if you sign in with Google.</p>
+        </details>
+        <details>
+          <summary>Will it remind me to follow up?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+          <p>Yes. Applications without a reply for two weeks are marked in your list, and a notification tells you once. Interviews get one the day before and one on the day. You can change or switch these off in Settings.</p>
         </details>
         <details>
           <summary>Can I keep using Google Sheets?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
@@ -704,7 +728,11 @@
         </details>
         <details>
           <summary>What happens if I remove the extension?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-          <p>The list in the browser goes with it, unless you’re signed in. Export it first.</p>
+          <p>The list in the browser goes with it. If you’re signed in, it’s still in your account; if not, download a backup first, in Settings.</p>
+        </details>
+        <details>
+          <summary>Something isn’t working. How do I tell you?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+          <p>Click Feedback at the top of your list. Your message goes straight to Jobsave’s inbox, and you can ask for a reply. You can also write to <a href="mailto:jobsave.app@gmail.com">jobsave.app@gmail.com</a>.</p>
         </details>
       </div>
     </div>

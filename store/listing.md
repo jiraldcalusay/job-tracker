@@ -1,18 +1,20 @@
 # Jobsave in the Chrome Web Store
 
-What goes into each part of the Chrome Web Store dashboard for Jobsave, ready to paste. It was written for 1.20.0, the first release, with writing turned off (its server isn't deployed yet); for a new version, see "Uploading a new version". The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
+What goes into each part of the Chrome Web Store dashboard for Jobsave, ready to paste. It's for 1.21.0, with writing turned off (its server isn't deployed yet); "Uploading a new version" says what to change in the dashboard. The text in the boxes is what store visitors and reviewers read; the notes around them are for you. Microsoft Edge Add-ons takes the same package, text and pictures (see the end).
 
 Redraw the pictures with `node design/store/render.mjs` after the extension's look changes, and build the package with `npm run package -- --no-ai` (plain `npm run package` once the writing server is deployed).
 
 ## Uploading a new version
 
-For 1.20.3, which saves jobs properly on every site it lists (many career pages, Kalibrr and LinkedIn's newer pages were read wrong or not at all). It also keeps its card in front of an application form that opens over the page, such as LinkedIn's Easy Apply, and has everything in 1.20.1, which asks for a rating once someone has saved about ten jobs:
+For 1.21.0. New in it: the board and Stats, reminders and follow-ups, Save for later, each job's history, Ctrl+Z, backups and the Feedback form. It also has everything in 1.20.1 to 1.20.3, which were never uploaded: jobs saved properly on every site Jobsave lists, its card in front of an application form that opens over the page, and asking for a rating once someone has saved about ten jobs.
 
-1. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.20.3.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
-2. **Put the new privacy policy online first** (dated December 25, 2026): push `docs/` to `main`. It says two things that are new in this version: a career page's **Submit application** button counts as applying, and the card checks where a form's buttons are, so as not to cover them.
-3. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
-4. **Paste two texts again**, which now say the same: the **Host permissions** justification (Privacy practices tab) and the description (Store listing tab; only its "Private by default" lines changed). The other answers still hold: nothing new is kept or sent.
-5. **Submit for review.** People keep the version they have until the new one is approved; then Chrome updates it by itself, and their lists stay. The two new addresses, `au.seek.com` and `nz.seek.com` (where SEEK moved), don't ask anyone for permission again: Chrome counts them with the SEEK addresses Jobsave already has.
+1. **Set up feedback by email** (README, "Feedback by email") and send yourself a message. This can also wait: until then the form offers to write an email instead.
+2. **Put the new privacy policy online first** (dated December 26, 2026): push `docs/` to `main`. It says what this version adds: what a feedback message sends and how long it's kept, the link to Google Calendar and each job's history; and from the versions before, that a career page's **Submit application** button counts as applying, and that the card checks where a form's buttons are.
+3. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.21.0.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
+4. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
+5. **On the Store listing tab,** paste the description again and replace the five screenshots.
+6. **On the Privacy practices tab,** paste the single purpose and the justifications again (all but **scripting** and **unlimitedStorage** changed). The boxes ticked under Data usage stay the same; the table below says why, with two judgement calls about the Feedback form.
+7. **Submit for review.** People keep the version they have until the new one is approved; then Chrome updates it by itself, and their lists stay. Nobody is asked for a permission again: this version needs no new ones, and Chrome counts the two new addresses, `au.seek.com` and `nz.seek.com` (where SEEK moved), with the SEEK addresses Jobsave already has.
 
 ## Before you submit (the first release, done)
 
@@ -49,25 +51,34 @@ Jobsave keeps a list of every job you apply to, so you don't have to copy anythi
 Where it works
 • Job sites such as JobStreet, Indeed and LinkedIn, and many companies' career pages. See the full list: https://jiraldcalusay.github.io/job-tracker/#sites
 • Any other page: right-click and choose Jobsave > Add this job, click the toolbar button, or press Alt+Shift+J
+• Not applying yet? Choose Save for later. When you click the job's Apply button, it's marked as applied
 
 Your list
 • Edit it like a spreadsheet: status, dates, contact person and notes
-• Nine colored statuses, from To apply to Offer
+• Or see it as a board, and drag each job along, from Applied to Interview to Offer
 • Search, filter by status, sort, and star your favorites
-• Move, resize and hide columns
 • Up to three sheets, for example one for jobs at home and one for jobs abroad
-• Deleted jobs go to a trash, so you can restore them
 • Keeps each job's posting, so you can read it after it's taken down
+• Each job's history: when you applied, followed up and heard back
+• Undo with Ctrl+Z, and a trash to restore deleted jobs from
 • Light and dark themes
 
+Don't miss a step
+• A reminder the day before an interview, and on the day
+• A reminder when an application has waited two weeks for a reply. You choose how long, or switch it off
+• Add an interview to Google Calendar from its job
+• Stats: your applications each week, how many got a reply, and which sites the replies came from
+
 Take it anywhere
-• Download your list as an Excel or CSV file
-• Copy rows and paste them into Google Sheets
+• Download your list as an Excel or CSV file, or copy rows into Google Sheets
 • Import a CSV file, such as the sheet you've been keeping by hand
+• Back up everything in one file, and restore it on another computer
 • Optional: sign in with Google to keep your list in your account and open it on another computer
 
 Private by default
-Your list is kept in your browser. Jobsave reads a job page only when you apply or ask it to add the job, and nothing leaves your computer unless you sign in. No ads, no analytics, no tracking.
+Your list is kept in your browser. Jobsave reads a job page only when you apply or ask it to add the job, and nothing leaves your computer unless you sign in or send it yourself. No ads, no analytics, no tracking.
+
+Something not working, or an idea? Click Feedback in Jobsave, or write to jobsave.app@gmail.com.
 
 Jobsave is free.
 
@@ -90,9 +101,9 @@ All in `store/images/`, drawn from the real extension with made-up jobs.
 | Store icon (required) | `store-icon-128.png`, a copy of `extension/icons/icon128.png` | 128 x 128 |
 | Screenshot 1 (at least one required) | `screenshot-1.png`: "Click Apply, and Jobsave saves the job" | 1280 x 800 |
 | Screenshot 2 | `screenshot-2.png`: "Every job you apply to, in one list" | 1280 x 800 |
-| Screenshot 3 | `screenshot-3.png`: "Change a status in one click" | 1280 x 800 |
-| Screenshot 4 | `screenshot-4.png`: "Download Excel or CSV, or copy into Google Sheets" | 1280 x 800 |
-| Screenshot 5 | `screenshot-5.png`: "Light or dark, and up to three sheets" | 1280 x 800 |
+| Screenshot 3 | `screenshot-3.png`: "Drag jobs along, from Applied to Offer" | 1280 x 800 |
+| Screenshot 4 | `screenshot-4.png`: "See how your search is going" | 1280 x 800 |
+| Screenshot 5 | `screenshot-5.png`: "Download Excel or CSV, or copy into Google Sheets" | 1280 x 800 |
 | Small promo tile (optional) | `small-tile.png` | 440 x 280 |
 | Marquee promo tile (optional, used if the store features Jobsave) | `marquee.png` | 1400 x 560 |
 
@@ -102,7 +113,7 @@ No promo video.
 
 - **Official URL:** None. It needs a site verified in Google Search Console; worth doing once Jobsave has its own domain.
 - **Homepage URL:** `https://jiraldcalusay.github.io/job-tracker/`
-- **Support URL:** `https://github.com/jiraldcalusay/job-tracker/issues`. Change it to the contact email's page or a form once you have one: GitHub issues are public.
+- **Support URL:** `https://jiraldcalusay.github.io/job-tracker/#faq`, whose last question says how to write to you. (It was the GitHub issues page, which is public and needs a GitHub account.)
 - **Mature content:** No.
 
 ## Privacy practices tab
@@ -110,7 +121,7 @@ No promo video.
 ### Single purpose
 
 ```text
-Jobsave keeps a list of the jobs a user applies to. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it.
+Jobsave keeps a list of the jobs a user applies to. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it, and be reminded of interviews and follow-ups.
 ```
 
 ### Permission justifications
@@ -118,7 +129,7 @@ Jobsave keeps a list of the jobs a user applies to. When the user clicks Apply o
 **activeTab**
 
 ```text
-When the user chooses Jobsave > Add this job from the right-click menu, clicks Add this job in the toolbar popup or presses Alt+Shift+J, Jobsave reads the job's details from the open tab. activeTab gives it that one tab, at that moment, on sites outside its list of job sites.
+When the user chooses Jobsave > Add this job or Save for later from the right-click menu, clicks either in the toolbar popup or presses Alt+Shift+J, Jobsave reads the job's details from the open tab. activeTab gives it that one tab, at that moment, on sites outside its list of job sites.
 ```
 
 **scripting**
@@ -130,25 +141,25 @@ Runs Jobsave's own job-reading function in the tab when the user saves a job (on
 **contextMenus**
 
 ```text
-Adds Jobsave > Add this job and Open Jobsave to the right-click menu, so the user can save a job from any page.
+Adds Jobsave > Add this job, Save for later and Open Jobsave to the right-click menu, so the user can save a job from any page.
 ```
 
 **notifications**
 
 ```text
-Where the confirmation card can't be drawn (a PDF, a browser page, or a site Jobsave has no access to), a notification tells the user that the job was saved, or why it couldn't be. It can also offer the optional "Show the card on every site" access.
+Reminds the user of an interview, the day before and on the day, and of an application that has waited a while for a reply. Both can be switched off in Settings. Also, where the confirmation card can't be drawn (a PDF, a browser page, or a site Jobsave has no access to), a notification tells the user that the job was saved, or why it couldn't be. It can also offer the optional "Show the card on every site" access.
 ```
 
 **alarms**
 
 ```text
-While the user is signed in to keep their list in their account, an alarm every 5 minutes copies changes between the browser and the account. When they aren't signed in, it does nothing.
+Once an hour, an alarm checks the dates of the saved jobs, in the browser, to show the interview and follow-up reminders once a day. While the user is signed in to keep their list in their account, another alarm copies changes between the browser and the account every 5 minutes. When they aren't signed in, that one does nothing.
 ```
 
 **storage**
 
 ```text
-Keeps the user's job list, sheets and table layout in chrome.storage.local, and their settings (theme, card style, status for new jobs) in chrome.storage.sync.
+Keeps the user's job list (with each job's history), sheets and table layout in chrome.storage.local, and their settings (theme, card style, status for new jobs, reminders) in chrome.storage.sync.
 ```
 
 **unlimitedStorage**
@@ -167,7 +178,7 @@ Access to all sites (*://*/*) is optional and requested at run time, only after 
 
 ### Remote code
 
-**No, I am not using remote code.** Everything Jobsave runs is in the package. Its only server is the optional account (Supabase), which sends and receives job data as JSON, never code.
+**No, I am not using remote code.** Everything Jobsave runs is in the package. Its only server (Supabase) keeps the optional account and takes the Feedback form's messages; it sends and receives JSON, never code.
 
 ### Data usage
 
@@ -175,12 +186,14 @@ The store asks you to declare data Jobsave handles even when it stays on the com
 
 | Data type | Tick? | Why |
 | --- | --- | --- |
-| Personally identifiable information | Yes | The sign-in email address, and the contact names and emails the user saves with a job (some come from the posting). |
+| Personally identifiable information | Yes | The sign-in email address, the email address someone types into the Feedback form to get a reply, and the contact names and emails the user saves with a job (some come from the posting). |
 | Authentication information | Yes | The sign-in session (access and refresh tokens), kept in the browser and sent to the account server. |
 | Website content | Yes | The job details read from job pages: company, title, salary, location, work setup, link, and the posting's text, kept with each job. |
 | User activity | Yes | On job sites, Jobsave listens for clicks to notice an Apply button, or a career page's Submit application button. |
 | Web history | No | Jobsave keeps the links of jobs the user saves, not a list of pages they visit. This is a judgement call: tick it if you'd rather declare too much. |
-| Health, Financial and payment, Personal communications, Location | No | None handled. A job's salary and location are about the job, not the user. |
+| Personal communications | No | Jobsave doesn't read anyone's emails or messages. What someone writes in the Feedback form goes to Jobsave's own inbox, like an email to support. Also a judgement call. |
+| Location | No | A job's location is about the job, not the user. The store counts internet addresses as location: the Feedback form's server keeps a scrambled form of the sender's for about a day, only to limit how many messages one person sends. Also a judgement call. |
+| Health, Financial and payment | No | None handled. A job's salary is about the job, not the user. |
 
 Tick all three certifications:
 
@@ -211,6 +224,9 @@ No account or sign-in is needed to test Jobsave.
 2. Click the posting's Apply button. Jobsave saves the job and shows an "Added to Jobsave" card in the bottom right corner of the page, with Undo and Open Jobsave.
 3. Click Open Jobsave (or the toolbar icon, then Open Jobsave) to see the job in the list. Click any cell to edit it.
 4. On any other page, right-click and choose Jobsave > Add this job, or press Alt+Shift+J.
+5. Table, Board and Stats, at the top left, show the same jobs in three ways. Settings > Reminders > Test shows a sample reminder.
+
+Feedback, at the top right, sends a message to the developer's inbox.
 
 Signing in with Google (Settings > Account) is optional: it copies the list to the user's account so it can be opened on another computer.
 
@@ -248,7 +264,7 @@ Certification takes up to seven business days.
 
 ## When writing is turned on (writing and credits)
 
-Everything above is for 1.20.0 with writing off. Once the writing server is deployed, the next version (1.21.0) turns it on: cover letters and the rest, for credits. Change these then, and leave the rest as it is.
+Everything above is for a version with writing off. Once the writing server is deployed, a later version (1.22.0) turns it on: cover letters and the rest, for credits. Change these then, and leave the rest as it is.
 
 ### Before you submit the version with writing
 
@@ -271,7 +287,7 @@ Write with your resume (optional)
 Jobsave is free. Writing uses credits: your first three are free, and more can be bought with GCash, Maya or a card.
 ```
 
-And in "Private by default", after "unless you sign in.", add:
+And in "Private by default", after "unless you sign in or send it yourself.", add:
 
 ```text
 When you ask Jobsave to write, your resume (without your contact details) and the job's posting are sent to Anthropic's Claude to write it; Jobsave's server keeps neither.
@@ -280,7 +296,7 @@ When you ask Jobsave to write, your resume (without your contact details) and th
 ### Single purpose
 
 ```text
-Jobsave keeps a list of the jobs a user applies to and helps with those applications. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it. If the user asks, it writes a cover letter, interview notes, an email or a form answer for a job in that list, from the user's resume.
+Jobsave keeps a list of the jobs a user applies to and helps with those applications. When the user clicks Apply on a supported job site, or asks Jobsave to add the job on any other page, it saves that job's details (company, title, salary, work setup, link and the posting's text) to a list in the browser, where the user can edit, organize and export it, and be reminded of interviews and follow-ups. If the user asks, it writes a cover letter, interview notes, an email or a form answer for a job in that list, from the user's resume.
 ```
 
 ### Data usage

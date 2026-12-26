@@ -1,6 +1,7 @@
 /**
- * Jobsave page: your job list as an editable table, with columns you can move and resize.
- * Uses icons.js, job.js (clean-up rules), store.js (the list) and export.js (CSV / Excel / copy).
+ * Jobsave page: your job list as an editable table, with columns you can move and resize, or as a
+ * board (board.js) or numbers (stats.js). Uses icons.js, job.js (clean-up rules), store.js (the list),
+ * remind.js (what to follow up), export.js (CSV / Excel / copy), backup.js and feedback.js.
  */
 (function () {
     "use strict";
@@ -25,6 +26,8 @@
     const ADDED_LATER = ["workSetup"];
     /* the status filter's choice that shows the favorite jobs, whatever their status */
     const FAVORITES = Object.freeze({ favorites: true });
+    /* the one that shows the jobs without a reply for long enough to follow them up (needsFollowUp) */
+    const FOLLOW_UP = Object.freeze({ followUp: true });
     /* and its last choice: the jobs in the trash (trashedAt), which no other choice shows */
     const TRASH = Object.freeze({ trash: true });
     /* the table shows the jobs a page at a time */
@@ -32,6 +35,10 @@
     /* jobs added since you last looked are highlighted (isFresh). chrome.storage.local, this browser
        only: { at, ids }: jobs made after `at` are new, and so are `ids`, made before it but not seen yet */
     const FRESH_KEY = "freshJobs";
+    /* whether the jobs show as a "table" or a "board" (showView): chrome.storage.local, this browser only */
+    const VIEW_KEY = "pageView";
+    /* how many changes Ctrl+Z can take back, one after the other (keepUndo) */
+    const UNDO_STEPS = 50;
     /* the table's layout: column order, widths, hidden columns and row height */
     const defaultLayout = () => ({
         order: DEFAULT_ORDER.slice(),
@@ -55,6 +62,10 @@
         status: null,
         sort: { key: "", dir: 0 },
         page: 0 /* which page of PAGE_SIZE jobs shows, from 0 */,
+        view: "table" /* or "board", or "stats" (showView) */,
+        listView: "table" /* the last of the first two: where Stats leads back to */,
+        day: "" /* the day the jobs were last drawn: "in 2d" and "21d" change with it */,
+        undo: [] /* what Ctrl+Z takes back, the latest last: { text, run, sheet, tag, el } (keepUndo) */,
         fresh: {
             at: Date.now() /* jobs made after this are new (FRESH_KEY)... */,
             keep: new Set() /* ...and these, made before it but not on screen yet */,
@@ -81,6 +92,11 @@
         allSites: false /* access to all sites granted, for the card (see readSiteAccess) */,
         siteAsk: null /* the first ask for it (JT_SITE_ASK_KEY) */,
         siteAskOpen: false /* offered from the notification: show the bar even if answered before */,
+        dialogs: [] /* the open ones, the one on top last (openModal) */,
+        feedback: {
+            kind: "problem" /* what the message is about (JT_FEEDBACK.kinds) */,
+            sending: false,
+        },
         details: null /* the job whose details are open: { id, pane, busy, error, notes, ... } (openDetails) */,
         ai: {
             signedIn: false,
@@ -96,8 +112,8 @@
         company: 230,
         title: 340,
         status: 196,
-        dateApplied: 144,
-        interviewDate: 154,
+        dateApplied: 154,
+        interviewDate: 160,
         salary: 172,
         workSetup: 148,
         source: 120,
@@ -246,6 +262,9 @@
     /* the open sheet's jobs out of the trash, and whether the trash is what the table shows */
     const liveJobs = () => state.jobs.filter((j) => !j.trashedAt);
     const inTrashView = () => state.status === TRASH;
+    /* has a job waited long enough for a reply to follow it up (remind.js; Settings > Reminders says how long)? */
+    const needsFollowUp = (job) =>
+        jtNeedsFollowUp(job, today(), jtFollowUpDays(state.settings));
     /** "12 jobs", or "12 jobs and 3 in the trash": what Settings says is saved, in every sheet. */
     const savedCount = () => {
         const live = state.all.filter((j) => !j.trashedAt).length;
@@ -264,6 +283,8 @@
             if (!!j.trashedAt !== trash) return false;
             if (state.status === FAVORITES) {
                 if (!j.favorite) return false;
+            } else if (state.status === FOLLOW_UP) {
+                if (!needsFollowUp(j)) return false;
             } else if (
                 state.status !== null &&
                 !trash &&
@@ -344,17 +365,19 @@
         (state.fresh.keep.has(job.id) ||
             Date.parse(job.createdAt) > state.fresh.at);
 
-    /** The new jobs in the table count as seen once you move on, if the page is showing. */
+    const FRESH_JOBS = "#rows tr.fresh, #board .job-card.fresh";
+
+    /** The new jobs in the table or on the board count as seen once you move on, if the page is showing. */
     function noteShown() {
         if (document.visibilityState !== "visible") return;
-        $("#rows")
-            .querySelectorAll("tr.fresh")
-            .forEach((tr) => state.fresh.shown.add(tr.dataset.id));
+        document
+            .querySelectorAll(FRESH_JOBS)
+            .forEach((el) => state.fresh.shown.add(el.dataset.id));
     }
 
     /**
-     * Another sheet, page or filter, or away from the page: the new jobs that were on screen are new
-     * no longer; the others stay new, here and when the page next opens.
+     * Another sheet, page, filter or view, or away from the page: the new jobs that were on screen are
+     * new no longer; the others stay new, here and when the page next opens.
      */
     function moveOn() {
         const f = state.fresh;
@@ -370,18 +393,20 @@
             .catch(() => {});
     }
 
-    /** The pointer moved over a new job, or the keyboard reached it: it fades to an ordinary row. */
+    /** The pointer moved over a new job, or the keyboard reached it: it fades to an ordinary row or card. */
     function seeFresh(e) {
-        const tr = e.target.closest && e.target.closest("#rows tr.fresh");
-        if (!tr) return;
-        state.fresh.seen.add(tr.dataset.id);
-        tr.classList.replace("fresh", "unfresh");
+        const el = e.target.closest && e.target.closest(FRESH_JOBS);
+        if (!el) return;
+        state.fresh.seen.add(el.dataset.id);
+        el.classList.replace("fresh", "unfresh");
     }
 
     /** Leaving the page (another tab or window) is moving on; coming back puts the new ones on screen. */
     function onVisibility() {
         if (document.visibilityState === "visible") {
             noteShown();
+            /* left open overnight: interviews and waits are a day further */
+            if (state.day && state.day !== today()) queueRender();
             rateAsk().catch(() => {});
         } else {
             moveOn();
@@ -545,6 +570,7 @@
     /* --------------------------------------------------------------- render */
 
     function render() {
+        renderViews();
         if (state.headStale)
             renderHead(); /* only after sorting or a column change, so headings stay put */
         renderStatusFilter();
@@ -552,9 +578,13 @@
         renderSelection();
     }
 
-    /* a redraw would replace the row being edited, dragged across, ticked by dragging or right-clicked */
+    /* a redraw would replace the row (or card) being edited, dragged across, ticked by dragging or right-clicked */
     const busyRows = () =>
-        state.editing || state.dragging || state.ticking || state.rowMenu;
+        state.editing ||
+        state.dragging ||
+        state.ticking ||
+        state.rowMenu ||
+        (state.picker && $("#board").contains(state.picker.button));
 
     function queueRender() {
         if (busyRows()) {
@@ -586,15 +616,12 @@
                 .toLowerCase();
             counts.set(k, (counts.get(k) || 0) + 1);
         });
-        if (
-            state.status !== null &&
-            state.status !== FAVORITES &&
-            state.status !== TRASH &&
-            !counts.get(state.status)
-        )
+        if (typeof state.status === "string" && !counts.get(state.status))
             state.status = null;
-        /* value: null shows every job, FAVORITES the favorites (even none), '' those without a
-           status, TRASH the deleted ones (even none); only Trash shows jobs in the trash */
+        const due = live.filter(needsFollowUp).length;
+        /* value: null shows every job, FAVORITES the favorites (even none), FOLLOW_UP those to follow
+           up (listed while there are any), '' those without a status, TRASH the deleted ones (even
+           none); only Trash shows jobs in the trash */
         const choices = [
             { value: null, label: "All jobs", n: live.length },
             {
@@ -603,6 +630,9 @@
                 n: live.filter((j) => j.favorite).length,
             },
         ];
+        if (due || state.status === FOLLOW_UP)
+            choices.push({ value: FOLLOW_UP, label: "Needs follow-up", n: due });
+        const top = choices.length;
         statusOptions().forEach((s) => {
             const n = counts.get(s.toLowerCase());
             if (n) choices.push({ value: s.toLowerCase(), label: s, n });
@@ -618,18 +648,20 @@
         const dot = ({ value, label }) =>
             value === FAVORITES
                 ? icon("star", "fav")
-                : value === TRASH
-                  ? icon("trash", "trash-dot")
-                  : h("span", {
-                        class:
-                            "status-dot " +
-                            (value === null
-                                ? "blank"
-                                : value
-                                  ? "tone-" + jtToneOf(label)
-                                  : "none"),
-                        "aria-hidden": "true",
-                    });
+                : value === FOLLOW_UP
+                  ? icon("clock", "due-dot")
+                  : value === TRASH
+                    ? icon("trash", "trash-dot")
+                    : h("span", {
+                          class:
+                              "status-dot " +
+                              (value === null
+                                  ? "blank"
+                                  : value
+                                    ? "tone-" + jtToneOf(label)
+                                    : "none"),
+                          "aria-hidden": "true",
+                      });
 
         const menu = $("#statusFilterMenu");
         const focused = Array.from(menu.querySelectorAll("button")).indexOf(
@@ -650,10 +682,10 @@
                 icon("check", "check"),
             ),
         );
-        /* All and Favorites, then the statuses, then Trash, each group set apart */
+        /* All, Favorites and Needs follow-up, then the statuses, then Trash, each group set apart */
         const sep = () => h("div", { class: "menu-sep", role: "separator" });
         items.splice(items.length - 1, 0, sep());
-        if (choices.length > 3) items.splice(2, 0, sep());
+        if (choices.length > top + 1) items.splice(top, 0, sep());
         menu.replaceChildren(...items);
         if (focused >= 0) {
             /* the jobs changed while it was open */
@@ -671,21 +703,65 @@
         );
         $("#statusBtn").setAttribute(
             "aria-label",
-            (current.value === FAVORITES || current.value === TRASH
+            ([FAVORITES, FOLLOW_UP, TRASH].includes(current.value)
                 ? "Filter: "
                 : "Filter by status: ") + current.label,
         );
     }
 
     function chooseStatus(value) {
+        filterBy(value);
+        $("#statusBtn").focus();
+    }
+
+    /** Show the jobs of one of the filter's choices (not in Stats, which counts the whole sheet). */
+    function filterBy(value) {
         if (value !== state.status) moveOn();
         /* ticked jobs stay ticked between statuses, but not into or out of the trash */
         if ((value === TRASH) !== inTrashView()) state.selected.clear();
+        if (state.view === "stats") state.view = state.listView;
         state.status = value;
         state.page = 0;
         closeMenus();
         render();
-        $("#statusBtn").focus();
+    }
+
+    function clearSearch() {
+        state.query = "";
+        $("#search").value = "";
+    }
+
+    /** The id of a sheet with a job for which `test` holds, the open one first; "" when none has. */
+    function sheetWith(test) {
+        const has = (id) =>
+            state.all.some((j) => jtSheetOf(j, state.sheets) === id && test(j));
+        if (has(state.sheets.active)) return state.sheets.active;
+        const other = state.sheets.list.find((s) => has(s.id));
+        return other ? other.id : "";
+    }
+
+    /** The jobs to follow up, listed: from Stats, or from a reminder's notification (then in whichever sheet has some). */
+    function showFollowUps() {
+        const sheet = sheetWith(needsFollowUp);
+        if (!sheet) {
+            toast("Nothing needs a follow-up right now.");
+            return;
+        }
+        const fromStats = $("#stats").contains(document.activeElement);
+        chooseSheet(sheet);
+        clearSearch();
+        filterBy(FOLLOW_UP);
+        if (fromStats) $("#statusBtn").focus(); /* the button pressed there is gone */
+    }
+
+    /** Stats, which lists what's coming up, in a sheet with an interview today or tomorrow: from a reminder's notification. */
+    function showComingUp() {
+        const soon = (j) => {
+            const days = jtInterviewIn(j, today());
+            return days === 0 || days === 1;
+        };
+        chooseSheet(sheetWith(soon) || state.sheets.active);
+        showView("stats");
     }
 
     function onStatusFilterKey(e) {
@@ -835,28 +911,40 @@
         state.headStale = false;
     }
 
+    /** The open sheet's jobs in the view that shows: the table's rows, the board's cards or Stats' numbers. */
     function renderRows() {
         const list = visibleJobs();
-        const cols = columns();
-        const focus = rememberFocus();
-        /* a job to point out (a new one, or ?focus=) is on its own page */
-        const wanted = state.pendingFocus
-            ? list.findIndex((j) => j.id === state.pendingFocus)
-            : -1;
-        if (wanted >= 0) state.page = Math.floor(wanted / PAGE_SIZE);
-        const page = pageOf(list);
-        $("#rows").replaceChildren(...page.map((job) => rowFor(job, cols)));
-        restoreFocus(focus);
-        noteShown();
-        const empty = $("#empty");
+        const view = viewNow();
         const trash = inTrashView();
         const live = liveJobs().length;
         const trashed = state.jobs.length - live;
         /* no jobs at all (or all of them deleted): how to add some, unless the trash is being looked at;
            the footer stays, for its sheets, without the keys for editing */
         const has = trash || live > 0;
+        state.day = today();
+        $("#gridWrap").hidden = !has || view !== "table";
+        $("#board").hidden = !has || view !== "board" || !list.length;
+        $("#stats").hidden = !has || view !== "stats";
+        if (view === "table") {
+            const cols = columns();
+            const focus = rememberFocus();
+            /* a job to point out (a new one, or ?focus=) is on its own page */
+            const wanted = state.pendingFocus
+                ? list.findIndex((j) => j.id === state.pendingFocus)
+                : -1;
+            if (wanted >= 0) state.page = Math.floor(wanted / PAGE_SIZE);
+            $("#rows").replaceChildren(
+                ...pageOf(list).map((job) => rowFor(job, cols)),
+            );
+            restoreFocus(focus);
+        } else $("#rows").replaceChildren();
+        if ($("#board").hidden) board.clear();
+        else drawBoard(list);
+        if ($("#stats").hidden) clearStats();
+        else drawStats();
+        noteShown();
+        const empty = $("#empty");
         const sheets = state.sheets.list.length > 1;
-        $("#gridWrap").hidden = !has;
         $("#countNote").hidden = !has;
         $("#tableFoot").classList.toggle("bare", !has);
         $("#tableFoot").classList.toggle("in-trash", trash);
@@ -954,12 +1042,14 @@
                       ]
                     : []),
             );
-        } else if (!list.length) {
+        } else if (!list.length && view !== "stats") {
             empty.hidden = false;
             empty.className = "no-match";
             const noFavorites =
                 state.status === FAVORITES &&
                 !liveJobs().some((j) => j.favorite);
+            const noneDue =
+                state.status === FOLLOW_UP && !liveJobs().some(needsFollowUp);
             const searched = !!state.query.trim();
             empty.replaceChildren(
                 h(
@@ -971,7 +1061,9 @@
                           ? "No jobs in the trash match your search. "
                           : noFavorites
                             ? "No favorites yet. Right-click a job, or tick jobs, and choose Favorite. "
-                            : "No jobs match your search or filter. ",
+                            : noneDue
+                              ? "Nothing needs a follow-up right now. "
+                              : "No jobs match your search or filter. ",
                 ),
                 h(
                     "button",
@@ -979,8 +1071,7 @@
                         type: "button",
                         class: "link-btn",
                         onclick: () => {
-                            state.query = "";
-                            $("#search").value = "";
+                            clearSearch();
                             /* in the trash, a search is cleared and the trash stays */
                             if (!(trash && trashed && searched)) {
                                 if (trash) state.selected.clear();
@@ -1000,11 +1091,13 @@
         }
         renderCount(list, trash ? trashed : live, trash);
         renderSelectAll();
+        if (view === "stats") state.pendingFocus = null; /* no jobs to scroll to */
         if (state.pendingFocus) {
-            const tr = rowEl(state.pendingFocus);
-            if (tr) {
+            const el = rowEl(state.pendingFocus) || board.card(state.pendingFocus);
+            if (el) {
                 state.pendingFocus = null;
-                if (tr.scrollIntoView) tr.scrollIntoView({ block: "center" });
+                if (el.scrollIntoView)
+                    el.scrollIntoView({ block: "center", inline: "nearest" });
             }
         }
     }
@@ -1016,7 +1109,7 @@
      */
     function renderCount(list, total, trash) {
         const where = trash ? " in the trash" : "";
-        const pages = pageCount(list.length);
+        const pages = viewNow() === "table" ? pageCount(list.length) : 1; /* the board shows more in each column */
         const all = list.length === total;
         let text;
         if (pages > 1) {
@@ -1171,12 +1264,71 @@
                 starFor(job, f),
                 "Add job title",
             );
+        if (!v && f.key === "interviewDate" && needsDate(job))
+            return h("span", { class: "v missing" }, "Add date");
         const shown = f.type === "date" ? prettyDate(v) : v;
         return h(
             "span",
             { class: "v", title: v.length > 24 ? v : null },
             starFor(job, f),
             shown,
+            v && f.type === "date" ? dateHint(job, f.key) : null,
+        );
+    }
+
+    /* an interview is scheduled, but not when: it can't be reminded of */
+    const needsDate = (job) =>
+        !job.interviewDate &&
+        !job.trashedAt &&
+        jtSameStatus(job.status, "Interview scheduled");
+
+    /**
+     * What a date calls for, beside it: "in 3d" in blue for an interview in the next two weeks, "21d" in
+     * amber for an application to follow up, by the date its wait counts from. Null for most.
+     */
+    function dateHint(job, key) {
+        const hint = (kind, text, words) =>
+            h(
+                "span",
+                {
+                    class: "date-hint " + kind,
+                    role: "img",
+                    "aria-label": words,
+                    title: words,
+                },
+                text,
+            );
+        const ahead =
+            key === "interviewDate" ? jtInterviewIn(job, today()) : NaN;
+        if (ahead >= 0 && ahead <= JT_SOON_DAYS)
+            return ahead
+                ? hint(
+                      "soon",
+                      "in " + ahead + "d",
+                      ahead === 1
+                          ? "Interview tomorrow"
+                          : "Interview in " + ahead + " days",
+                  )
+                : hint("soon", "today", "Interview today");
+        if (!needsFollowUp(job)) return null;
+        const interviewed =
+            !isNaN(jtDayTime(job.interviewDate)) &&
+            (jtStageOf(job) === "interview" ||
+                !(job.dateApplied > job.interviewDate));
+        if (key !== (interviewed ? "interviewDate" : "dateApplied")) return null;
+        const days = jtDaysBetween(jtWaitingSince(job), today());
+        return hint("due", days + "d", waitText(job, days));
+    }
+
+    /** "No reply in 21 days", and since what when it was followed up. */
+    function waitText(job, days) {
+        const since = jtWaitingSince(job);
+        return (
+            "No reply in " +
+            plural(days, "day") +
+            (since > job.dateApplied && since !== job.interviewDate
+                ? " since you followed up"
+                : "")
         );
     }
 
@@ -1211,6 +1363,167 @@
         state.headStale = true;
         state.page = 0;
         render();
+    }
+
+    /* ----------------------------------------------- the board and Stats */
+
+    /* what shows: the trash is always a table */
+    const viewNow = () => (inTrashView() ? "table" : state.view);
+
+    /**
+     * Show the open sheet's jobs as a table, on a board or as numbers. The table or the board is there
+     * again on the next visit, Stats isn't. The trash is only ever a table, so another view leaves it.
+     */
+    function showView(name) {
+        const before = viewNow();
+        state.view = name;
+        if (name !== "stats") {
+            state.listView = name;
+            chrome.storage.local.set({ [VIEW_KEY]: name }).catch(() => {});
+        }
+        if (name === before) return;
+        moveOn();
+        closeMenus();
+        state.selected.clear(); /* only the table has checkboxes */
+        if (inTrashView()) state.status = null;
+        state.page = 0;
+        window.scrollTo(0, 0);
+        render();
+    }
+
+    /** The three buttons in the top bar; and app.css leaves out what a view has no use for. */
+    function renderViews() {
+        const view = viewNow();
+        document.body.dataset.view = view;
+        $("#views")
+            .querySelectorAll("[data-view]")
+            .forEach((b) =>
+                b.setAttribute("aria-pressed", String(b.dataset.view === view)),
+            );
+    }
+
+    const board = jtBoard({
+        box: $("#board"),
+        h,
+        icon,
+        statusPill,
+        initials,
+        isFresh,
+        dateFor: cardDate,
+        open: (id) => openDetails(id),
+        pickStatus: (button, job) =>
+            openStatusMenu(
+                button,
+                "Status of " + describe(job),
+                job.status,
+                (value) => changeStatus([job.id], value),
+            ),
+        setStatus: (id, status) => changeStatus([id], status),
+        trackPointer,
+        edgeStep,
+        width: () => viewSize().width,
+        hold: (on) => {
+            state.dragging = on;
+            if (!on) flushRender();
+        },
+        redraw: renderRows,
+    });
+
+    function drawBoard(list) {
+        const everything = state.status === null && !state.query.trim();
+        const filter =
+            typeof state.status === "string"
+                ? "status:" + state.status
+                : state.status;
+        board.draw(
+            list,
+            JSON.stringify([state.sheets.active, filter, state.query]),
+            state.pendingFocus,
+            everything,
+        );
+    }
+
+    /**
+     * A card's date: the interview's (or a button to add it), when the job was applied to, or when it was
+     * saved for later.
+     */
+    function cardDate(job) {
+        const stage = jtStageOf(job);
+        const interview =
+            stage === "applied" || stage === "saved"
+                ? jtInterviewIn(job, today()) >= 0
+                : !!job.interviewDate;
+        const date = (key, label) =>
+            h(
+                "span",
+                {
+                    class: "card-date",
+                    title: label + " " + prettyDate(job[key]),
+                },
+                jtShortDay(isoDate_(job[key]) || job[key], today()),
+                dateHint(job, key),
+            );
+        if (interview) return date("interviewDate", "Interview:");
+        if (needsDate(job))
+            return h(
+                "button",
+                {
+                    type: "button",
+                    class: "card-add",
+                    tabindex: "-1",
+                    "aria-haspopup": "dialog",
+                    "aria-expanded": "false",
+                    title: "Add the interview’s date",
+                    onclick: (e) => addInterviewDate(e.currentTarget, job),
+                },
+                "Add date",
+            );
+        if (job.dateApplied) return date("dateApplied", "Applied:");
+        const saved = stage === "saved" && jtLocalDay(job.createdAt || "");
+        return saved
+            ? h(
+                  "span",
+                  { class: "card-date", title: "Saved: " + prettyDate(saved) },
+                  "Saved " + jtShortDay(saved, today()),
+              )
+            : null;
+    }
+
+    /** The calendar under a card's Add date. */
+    function addInterviewDate(button, job) {
+        if (pickerOf(button)) {
+            closePicker();
+            return;
+        }
+        const { picker, focusDay } = datePicker(
+            "Interview Date of " + describe(job),
+            "",
+            {
+                pick: (value) => {
+                    closePicker(true);
+                    saveField(job, "interviewDate", value);
+                    render();
+                },
+                escape: () => closePicker(true),
+            },
+        );
+        openPicker(button, picker, 0);
+        focusDay();
+    }
+
+    function drawStats() {
+        jtDrawStats(
+            $("#stats"),
+            jtStats(state.jobs, jtFollowUpDays(state.settings), today()),
+            { h, icon, open: (id) => openDetails(id), followUps: showFollowUps },
+        );
+    }
+
+    function clearStats() {
+        const box = $("#stats");
+        if (!box.firstChild) return;
+        box.replaceChildren();
+        delete box.dataset.drawn;
     }
 
     /* ------------------------------------------- moving and resizing columns */
@@ -1338,16 +1651,15 @@
             "translate(" + (drag.x + 14) + "px, " + (drag.y + 14) + "px)";
     }
 
+    /** How far to scroll while a drag is before `start` or past `end`: more the further it is, 0 between them. */
+    function edgeStep(at, start, end) {
+        if (at < start) return -Math.min(24, Math.ceil((start - at) / 3));
+        return at > end ? Math.min(24, Math.ceil((at - end) / 3)) : 0;
+    }
+
     /** Dragging near either side of the window scrolls the page, so a column can travel the whole way. */
     function autoScroll(drag) {
-        const pastLeft = SEL_WIDTH + 48 - drag.x;
-        const pastRight = drag.x - (viewSize().width - 48);
-        const step =
-            pastLeft > 0
-                ? -Math.min(24, Math.ceil(pastLeft / 3))
-                : pastRight > 0
-                  ? Math.min(24, Math.ceil(pastRight / 3))
-                  : 0;
+        const step = edgeStep(drag.x, SEL_WIDTH + 48, viewSize().width - 48);
         if (!step) return;
         const before = window.scrollX;
         window.scrollBy(step, 0);
@@ -1576,7 +1888,8 @@
     /**
      * The menu used instead of the browser's dropdown: statuses by default (or `choices`), each
      * drawn by `show` (with its color by default). Arrows, Home and End move between them;
-     * `escape` and `tab` handle those keys.
+     * `escape` and `tab` handle those keys. `current` is ticked; null ticks nothing (jobs with
+     * different statuses).
      */
     function choiceMenu(
         label,
@@ -1586,9 +1899,12 @@
         show = statusPill,
         choices = statusOptions(),
     ) {
-        const now = String(current || "")
-            .trim()
-            .toLowerCase();
+        const now =
+            current === null
+                ? null
+                : String(current || "")
+                      .trim()
+                      .toLowerCase();
         const onkeydown = (e) => {
             if (moveInMenu(menu, e)) return;
             if (e.key === "Escape") {
@@ -1944,10 +2260,35 @@
         open.menu.remove();
         open.button.setAttribute("aria-expanded", "false");
         if (focusButton) open.button.focus();
+        flushRender(); /* the board waits while a card's menu is open */
     }
 
     /** The button's own menu is open: pressing it again closes it. */
     const pickerOf = (button) => state.picker && state.picker.button === button;
+
+    /** The statuses under a button (a card on the board, the selection bar): `pick` gets the one chosen, "" for none. */
+    function openStatusMenu(button, label, current, pick) {
+        if (pickerOf(button)) {
+            closePicker();
+            return;
+        }
+        const back = () => closePicker(true);
+        const { menu, item } = choiceMenu(
+            label,
+            current,
+            (value) => {
+                back();
+                pick(value);
+            },
+            { escape: back, tab: back },
+        );
+        menu.append(
+            h("div", { class: "menu-sep", role: "separator" }),
+            item("", h("span", { class: "pill menu-none" }, "No status")),
+        );
+        openPicker(button, menu, 0);
+        focusChoice(menu);
+    }
 
     /** Settings > Status for new jobs: the same menu under its button, with plain labels. */
     function toggleDefaultStatusMenu() {
@@ -2030,25 +2371,55 @@
         const value = ed.editor.value.trim();
         const job = jobById(ed.id);
         ed.td.classList.remove("editing");
-        if (job && value !== ed.original)
-            job[ed.f.key] =
-                value; /* shows right away; storage confirms below */
+        const saving =
+            job && value !== ed.original
+                ? saveField(job, ed.f.key, value)
+                : null;
         ed.td.replaceChildren(display(job || {}, ed.f));
         if (move) moveFrom(ed.td, move);
-        if (job && value !== ed.original) {
-            try {
-                await jtUpdateJob(ed.id, { [ed.f.key]: value });
-                if (
-                    ed.f.key === "status" &&
-                    jtToneOf(value) === "offer" &&
-                    jtToneOf(ed.original) !== "offer"
-                )
-                    offerAsk().catch(() => {});
-            } catch (err) {
-                toast(err.message, { error: true });
-            }
-        }
+        await saving;
         flushRender();
+    }
+
+    /**
+     * Save what was typed or picked in one of a job's columns (or its posting, "description"). `job`, as the
+     * page has it, shows it right away; storage confirms. Ctrl+Z puts back what was there: `tag` makes one
+     * step of several saves of a box being typed in (keepUndo). Returns the job as saved, or null.
+     */
+    async function saveField(job, key, value, tag) {
+        const was = Object.assign({}, job);
+        const patch =
+            key === "status"
+                ? jtStatusPatch(job, value, today())
+                : { [key]: value };
+        Object.assign(job, patch);
+        let saved;
+        try {
+            saved = await jtUpdateJob(job.id, patch);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return null;
+        }
+        const f = fieldByKey(key);
+        keepUndo(
+            "Changed the " +
+                (f ? f.label.toLowerCase() : "posting") +
+                " of " +
+                describe(was) +
+                ".",
+            () =>
+                key === "status"
+                    ? putBack([was])
+                    : jtUpdateJob(was.id, { [key]: was[key] || "" }),
+            tag,
+        );
+        if (
+            key === "status" &&
+            jtToneOf(value) === "offer" &&
+            jtToneOf(was.status) !== "offer"
+        )
+            offerAsk().catch(() => {});
+        return saved;
     }
 
     function cancelEdit() {
@@ -2273,14 +2644,7 @@
     function tickScroll(drag) {
         const space = rowSpace();
         if (!space) return;
-        const above = space.top + 28 - drag.y;
-        const below = drag.y - (space.bottom - 28);
-        const step =
-            above > 0
-                ? -Math.min(24, Math.ceil(above / 3))
-                : below > 0
-                  ? Math.min(24, Math.ceil(below / 3))
-                  : 0;
+        const step = edgeStep(drag.y, space.top + 28, space.bottom - 28);
         if (!step) return;
         const before = window.scrollY;
         window.scrollBy(0, step);
@@ -2292,19 +2656,33 @@
         render();
     }
 
+    /* cell editors, menus, dialogs and drags keep their keys */
+    const keysTaken = (e) =>
+        e.defaultPrevented ||
+        e.isComposing ||
+        state.editing ||
+        state.dragging ||
+        state.ticking ||
+        state.rowMenu ||
+        state.sheetMenu ||
+        state.picker ||
+        $("dialog[open]");
+
+    /** Is a key press (or a paste) meant for the text box it was made in? */
+    function inTextBox(e) {
+        const target = e.target && e.target.closest ? e.target : document.activeElement;
+        return !!(
+            target &&
+            (target.isContentEditable ||
+                target.closest(
+                    'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])',
+                ))
+        );
+    }
+
     /** Row shortcuts leave text fields, cell editors and dialogs in charge of their keys. */
     function onSelectionKey(e) {
-        if (
-            e.defaultPrevented ||
-            e.isComposing ||
-            !state.selected.size ||
-            state.editing ||
-            state.dragging ||
-            state.ticking ||
-            state.rowMenu ||
-            $("dialog[open]")
-        )
-            return;
+        if (!state.selected.size || keysTaken(e)) return;
         const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
         const copy =
             (e.ctrlKey || e.metaKey) &&
@@ -2313,16 +2691,7 @@
             e.key.toLowerCase() === "c";
         const clear = plain && e.key === "Escape";
         const remove = plain && e.key === "Delete" && !e.repeat;
-        if (!copy && !clear && !remove) return;
-        const target = e.target.closest ? e.target : document.activeElement;
-        if (
-            target &&
-            (target.isContentEditable ||
-                target.closest(
-                    'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])',
-                ))
-        )
-            return;
+        if ((!copy && !clear && !remove) || inTextBox(e)) return;
         const selection = window.getSelection();
         if (copy && selection && !selection.isCollapsed) return;
         e.preventDefault();
@@ -2355,7 +2724,8 @@
         }
         $("#selAll").hidden = !rest;
         $("#selAll").textContent = "Select all " + rest;
-        /* in the trash: Restore and Delete forever, instead of Favorite and Delete */
+        /* in the trash: Restore and Delete forever, instead of Status, Favorite and Delete */
+        $("#selStatus").hidden = trash;
         $("#selFavorite").hidden = trash;
         $("#selRestore").hidden = !trash;
         $("#selDeleteLabel").textContent = trash ? "Delete forever" : "Delete";
@@ -2369,6 +2739,90 @@
             : "Favorite";
     }
 
+    /* ------------------------------------------------- statuses, in bulk */
+
+    /** The selection bar's Status: one for every selected job. */
+    function pickSelectedStatus(e) {
+        const ids = Array.from(state.selected);
+        const jobs = ids.map(jobById).filter(Boolean);
+        const same = jobs.every((j) => jtSameStatus(j.status, jobs[0].status));
+        openStatusMenu(
+            e.currentTarget,
+            "Status of the selected jobs",
+            jobs.length && same ? jobs[0].status : null,
+            (value) => changeStatus(ids, value),
+        );
+    }
+
+    /** Give jobs a status (the selection bar, the board), shown at once. Undo gives each its own back. */
+    async function changeStatus(ids, status) {
+        const jobs = ids
+            .map(jobById)
+            .filter((j) => j && !jtSameStatus(j.status, status));
+        if (!jobs.length) return;
+        jobs.forEach((j) => Object.assign(j, jtStatusPatch(j, status, today())));
+        /* with a status chosen in the filter, some may be out of the list now: no longer ticked */
+        const shown = new Set(visibleJobs().map((j) => j.id));
+        jobs.forEach((j) => {
+            if (!shown.has(j.id)) state.selected.delete(j.id);
+        });
+        if (busyRows()) queueRender();
+        else render();
+        let before;
+        try {
+            before = await jtSetStatus(
+                jobs.map((j) => j.id),
+                status,
+                today(),
+            );
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (!before.length) return;
+        const which =
+            before.length === 1
+                ? describe(before[0])
+                : plural(before.length, "job");
+        toast(
+            status
+                ? "Changed " + which + " to “" + status + "”."
+                : "Cleared the status of " + which + ".",
+            { action: "Undo", run: () => putBack(before) },
+        );
+        if (
+            jtToneOf(status) === "offer" &&
+            before.some((j) => jtToneOf(j.status) !== "offer")
+        )
+            offerAsk().catch(() => {});
+    }
+
+    /** Undo a change of status or a follow-up: the jobs' status, date applied and history as they were. */
+    async function putBack(before) {
+        const back = await jtPutBack(before);
+        if (!back.length) throw new Error("That job was deleted.");
+    }
+
+    /** Note that applications were followed up today: the wait for a reply starts again. */
+    async function markFollowedUp(ids) {
+        let before;
+        try {
+            before = await jtFollowedUp(ids);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (!before.length) return;
+        toast(
+            "Marked " +
+                (before.length === 1
+                    ? describe(before[0])
+                    : plural(before.length, "job")) +
+                " as followed up.",
+            { action: "Undo", run: () => putBack(before) },
+        );
+    }
+
     /* ----------------------------------------------------------- favorites */
 
     const allFavorites = (ids) =>
@@ -2376,24 +2830,99 @@
 
     /** Favorite the jobs, or, when they all are already, unfavorite them. */
     async function toggleFavorite(ids) {
-        const jobs = ids.map(jobById).filter(Boolean);
-        if (!jobs.length) return;
         const on = !allFavorites(ids);
+        /* those it changes: some may be favorites already */
+        const jobs = ids.map(jobById).filter((j) => j && !!j.favorite !== on);
+        if (!jobs.length) return;
         jobs.forEach((j) => {
             if (on) j.favorite = true;
             else delete j.favorite;
         }); /* shows right away; storage confirms */
         queueRender();
+        const changed = jobs.map((j) => j.id);
         try {
-            await jtSetFavorite(
-                jobs.map((j) => j.id),
-                on,
-            );
+            await jtSetFavorite(changed, on);
         } catch (err) {
             toast(err.message, { error: true });
             return;
         }
         toast(on ? "Added to favorites." : "Removed from favorites.");
+        const which =
+            jobs.length === 1 ? describe(jobs[0]) : plural(jobs.length, "job");
+        keepUndo(
+            on
+                ? "Added " + which + " to favorites."
+                : "Removed " + which + " from favorites.",
+            () => jtSetFavorite(changed, !on),
+        );
+    }
+
+    /* ----------------------------------------------------------------- undo */
+
+    /**
+     * Remember how to take a change back, for Ctrl+Z: the last UNDO_STEPS changes, until the page closes.
+     * `text` says what was done ("Moved 3 jobs to the trash."), and `run` takes it back. Changes with the
+     * same `tag` one after the other are one step (a box saved as it's typed in): the first one's `run` has
+     * what was there before.
+     */
+    function keepUndo(text, run, tag) {
+        const last = state.undo[state.undo.length - 1];
+        if (tag && last && last.tag === tag) return last;
+        const step = { text, run, tag, sheet: state.sheets.active, el: null };
+        state.undo.push(step);
+        if (state.undo.length > UNDO_STEPS) state.undo.shift();
+        return step;
+    }
+
+    /** Take a step back: the last one (Ctrl+Z), or the one of a message's Undo button. Returns whether it could. */
+    async function takeBack(step) {
+        state.undo = state.undo.filter((x) => x !== step);
+        try {
+            await step.run();
+            return true;
+        } catch (err) {
+            toast(err.message, { error: true });
+            return false;
+        }
+    }
+
+    /** Ctrl+Z, outside text boxes: take back the last change, in the sheet it was made in, and say which. */
+    async function onUndoKey(e) {
+        if (
+            !(e.ctrlKey || e.metaKey) ||
+            e.altKey ||
+            e.shiftKey ||
+            e.key.toLowerCase() !== "z" ||
+            keysTaken(e) ||
+            inTextBox(e)
+        )
+            return;
+        const step = state.undo[state.undo.length - 1];
+        if (!step) return;
+        e.preventDefault();
+        if (e.repeat) return; /* one press, one step */
+        if (step.el) dropToast(step.el);
+        chooseSheet(step.sheet);
+        if (await takeBack(step))
+            toast("Undone: " + step.text[0].toLowerCase() + step.text.slice(1));
+    }
+
+    /**
+     * Take back an add, an import, a paste or a restored backup: the jobs go for good, except those changed
+     * since, which go to the trash.
+     */
+    async function undoAdd(added) {
+        const changed = added.filter((job) => {
+            const now = state.all.find((j) => j.id === job.id);
+            return now && now.updatedAt !== job.updatedAt;
+        });
+        const same = added.filter((job) => !changed.includes(job));
+        if (same.length) await jtDeleteJobs(same.map((j) => j.id));
+        if (changed.length)
+            await jtSetTrashed(
+                changed.map((j) => j.id),
+                true,
+            );
     }
 
     /* ---------------------------------------------------------------- trash */
@@ -2588,9 +3117,10 @@
         else render();
     }
 
-    /** Scroll to a job (a new one, or ?focus=), opening its sheet first if another one is open. */
+    /** Scroll to a job (a new one, or ?focus=), opening its sheet first if another one is open, and leaving Stats. */
     function pointOut(id) {
         state.pendingFocus = id;
+        if (state.view === "stats") state.view = state.listView;
         const job = state.all.find((j) => j.id === id);
         const sheet = job && jtSheetOf(job, state.sheets);
         if (sheet && sheet !== state.sheets.active)
@@ -2715,7 +3245,7 @@
                   : "The " + plural(trashed, "job") + " in its trash") +
               " will be deleted too. This can’t be undone.";
         state.sheetToDelete = id;
-        $("#sheetDeleteDialog").showModal();
+        openModal("#sheetDeleteDialog");
     }
 
     /** Delete it (Delete sheet, in the dialog). The one before it (or after it) opens if it was open. */
@@ -2738,6 +3268,7 @@
             return;
         }
         if (!done) return;
+        state.undo = []; /* some of its steps are about jobs that are gone */
         const n = done.jobs.length;
         toast(
             "Deleted " +
@@ -2927,14 +3458,14 @@
     }
 
     /**
-     * Right-click on a row (or the Menu key or Shift+F10 on a cell): Copy, Paste (jobs copied here),
-     * Favorite, Move to each other sheet and Delete (in the trash: Copy, Restore and Delete forever),
-     * for that row, or for every checked row when it is one of them. Links and text boxes keep the
-     * browser's own menu.
+     * Right-click on a row or a card (or the Menu key or Shift+F10 on a cell): Job details, Mark as
+     * followed up, Copy, Paste (jobs copied here), Favorite, Move to each other sheet and Delete (in the
+     * trash: Copy, Restore and Delete forever), for that row, or for every checked row when it is one of
+     * them. Links and text boxes keep the browser's own menu.
      */
     function onRowMenu(e) {
         if (e.target.closest(OWN_MENU)) return;
-        const tr = e.target.closest("tr");
+        const tr = e.target.closest("tr[data-id], .job-card");
         const job = tr && jobById(tr.dataset.id);
         if (!job) return;
         e.preventDefault();
@@ -2953,6 +3484,10 @@
             ? []
             : state.sheets.list.filter((s) => s.id !== state.sheets.active);
         const one = ids.length === 1 && !trash;
+        /* those waiting for a reply since yesterday or longer */
+        const waiting = trash
+            ? []
+            : ids.filter((id) => daysWaited(jobById(id) || {}) >= 1);
         showRowMenu(
             [
                 one ? ["fileText", "Job details", () => openDetails(job.id)] : null,
@@ -2963,7 +3498,23 @@
                           () => openDetails(job.id, "letter"),
                       ]
                     : null,
-                one ? "sep" : null,
+                waiting.length
+                    ? [
+                          "reply",
+                          (ids.length > 1
+                              ? "Mark " + plural(waiting.length, "row")
+                              : "Mark") + " as followed up",
+                          () => markFollowedUp(waiting),
+                      ]
+                    : null,
+                one && hasInterview(job)
+                    ? [
+                          "calendarPlus",
+                          "Add interview to Google Calendar",
+                          () => addToCalendar(job),
+                      ]
+                    : null,
+                one || waiting.length ? "sep" : null,
                 [
                     "copy",
                     "Copy" + rows,
@@ -3018,15 +3569,49 @@
         );
     }
 
+    /** Days a job has waited for a reply (jtWaitingSince): NaN when it isn't waiting for one. */
+    const daysWaited = (job) => jtDaysBetween(jtWaitingSince(job), today());
+    /* an interview today or later */
+    const hasInterview = (job) => jtInterviewIn(job, today()) >= 0;
+
     /**
-     * Right-click where there's no row (a sheet without jobs, or under or beside the rows): Paste,
+     * Google Calendar's page for a new event, with the job's interview filled in, to check and save there.
+     * It's for the whole day (such an event ends the day after): Jobsave doesn't keep a time.
+     */
+    function addToCalendar(job) {
+        const day = (iso) => iso.replace(/-/g, "");
+        const name = [job.title, job.company].filter(Boolean).join(" at ");
+        const contact = [job.contactPerson, job.contactEmail]
+            .filter(Boolean)
+            .join(", ");
+        const event = new URLSearchParams({
+            action: "TEMPLATE",
+            text: "Interview" + (name ? ": " + name : ""),
+            dates:
+                day(job.interviewDate) +
+                "/" +
+                day(jtAddDays(job.interviewDate, 1)),
+            details: [
+                contact ? "Contact: " + contact : "",
+                isWebLink(job.link) ? job.link : "",
+            ]
+                .filter(Boolean)
+                .join("\n"),
+        });
+        chrome.tabs.create({
+            url: "https://calendar.google.com/calendar/render?" + event,
+        });
+    }
+
+    /**
+     * Right-click where there's no row (a sheet without jobs, or under or beside the rows or cards): Paste,
      * when jobs were copied here. Otherwise, and on links and text boxes, the browser's own menu.
      */
     function onTableMenu(e) {
         if (
             e.defaultPrevented ||
             e.target.closest(OWN_MENU) ||
-            e.target.closest("#rows, #tableFoot")
+            e.target.closest("#rows, #tableFoot, #stats")
         )
             return;
         const paste = pasteItem();
@@ -3045,7 +3630,7 @@
         closeMenus();
         closeSheetMenu();
         const tr = at.tr || null;
-        const cell = e.target.closest("td.cell");
+        const cell = e.target.closest("td.cell, .job-card button");
         /* opened from the keyboard, closing it puts the focus back where it came from; after a
            right-click that would outline the cell */
         const keys = e.button !== 2;
@@ -3124,13 +3709,46 @@
     /* ------------------------------------------------------------ adding */
 
     /**
-     * Add manually's status, Work Setup and dates (asked 2026-12-12: the table's look, not the
-     * browser's dropdown and date box): a button like the form's other boxes, opening the table's
-     * menu or calendar under it. Its value attribute is what the form saves, so form.elements reads
-     * it like the box it replaced. `open(button, set)` opens the menu, `show(value)` draws the value.
+     * The box for one of a job's columns, in Add manually and in Job details. `at.ids` starts the ids of its
+     * label and its value, as both can be on the page at once ("j" and "d"); `at.change(value, field)` is
+     * called with what's picked from a menu or a calendar.
      */
-    function formPicker(f, value, popup, open, show, mark) {
-        const shown = h("span", { class: "select-value", id: "jv-" + f.key });
+    function formField(f, value, at) {
+        if (hasMenu(f)) return formChoice(f, value, at);
+        if (f.type === "date") return formDate(f, value, at);
+        const box =
+            f.type === "long"
+                ? h("textarea", { name: f.key, rows: "3", class: "input" })
+                : h("input", {
+                      name: f.key,
+                      class: "input",
+                      type: f.type === "email" ? "email" : "text",
+                      spellcheck: f.type === "link" ? "false" : null,
+                  });
+        box.value = value;
+        return box;
+    }
+
+    /** Its label over it, `span` of the form's 6 columns wide. */
+    const formLabel = (f, span, box, at) =>
+        h(
+            "label",
+            { style: "grid-column: span " + span },
+            h("span", { id: at.ids + "l-" + f.key }, f.label),
+            box,
+        );
+
+    /**
+     * The status, Work Setup and dates (asked 2026-12-12: the table's look, not the browser's dropdown and
+     * date box): a button like the form's other boxes, opening the table's menu or calendar under it. Its
+     * value attribute is what the form saves, so form.elements reads it like the box it replaced, and
+     * setValue(v) shows another one. `open(button, set)` opens the menu, `show(value)` draws the value.
+     */
+    function formPicker(f, value, at, popup, open, show, mark) {
+        const shown = h("span", {
+            class: "select-value",
+            id: at.ids + "v-" + f.key,
+        });
         const button = h(
             "button",
             {
@@ -3139,40 +3757,44 @@
                 name: f.key,
                 "aria-haspopup": popup,
                 "aria-expanded": "false",
-                "aria-labelledby": "jl-" + f.key + " jv-" + f.key,
+                "aria-labelledby":
+                    at.ids + "l-" + f.key + " " + at.ids + "v-" + f.key,
                 onclick: () => {
                     if (pickerOf(button)) closePicker();
-                    else open(button, set);
+                    else open(button, pick);
                 },
             },
             shown,
             icon(mark, "caret"),
         );
-        const set = (v) => {
+        button.setValue = (v) => {
             button.value = v;
             shown.replaceChildren(show(v));
         };
-        set(value);
+        const pick = (v) => {
+            const same = v === button.value;
+            button.setValue(v);
+            closePicker(true);
+            if (!same && at.change) at.change(v, f);
+        };
+        button.setValue(value);
         return button;
     }
 
     /** The status (colored labels, as in the table, and in the box too) or Work Setup (plain ones). */
-    function formChoice(f, value) {
+    function formChoice(f, value, at) {
         const status = f.type === "status";
         const label = status ? statusPill : (s) => h("span", {}, s);
         const none = () =>
             status
                 ? h("span", { class: "pill menu-none" }, "No status")
                 : h("span", { class: "menu-blank" }, "Not set");
-        const open = (button, set) => {
+        const open = (button, pick) => {
             const back = () => closePicker(true);
             const { menu, item } = choiceMenu(
                 f.label,
                 button.value,
-                (v) => {
-                    set(v);
-                    back();
-                },
+                pick,
                 { escape: back, tab: back },
                 label,
                 status ? statusOptions() : f.options,
@@ -3187,6 +3809,7 @@
         return formPicker(
             f,
             value,
+            at,
             "menu",
             open,
             (v) => (v ? label(v) : none()),
@@ -3195,15 +3818,11 @@
     }
 
     /** A date: the table's calendar. */
-    function formDate(f, value) {
-        const open = (button, set) => {
-            const back = () => closePicker(true);
+    function formDate(f, value, at) {
+        const open = (button, pick) => {
             const { picker, focusDay } = datePicker(f.label, button.value, {
-                pick: (v) => {
-                    set(v);
-                    back();
-                },
-                escape: back,
+                pick,
+                escape: () => closePicker(true),
             });
             openPicker(button, picker, 0);
             focusDay();
@@ -3211,6 +3830,7 @@
         return formPicker(
             f,
             value,
+            at,
             "dialog",
             open,
             (v) => (v ? prettyDate(v) : ""),
@@ -3221,41 +3841,30 @@
     function openJobDialog() {
         const form = $("#jobForm");
         delete form.dataset.force;
+        /* a job still to apply to has no date applied, unless one was picked */
+        const dateFor = (status) =>
+            status && jtStageOf({ status }) === "saved" ? "" : today();
+        let dated = false;
+        const at = {
+            ids: "j",
+            change: (value, f) => {
+                if (f.key === "dateApplied") dated = true;
+                if (f.key === "status" && !dated)
+                    form.elements.dateApplied.setValue(dateFor(value));
+            },
+        };
+        const start = {
+            status: state.settings.defaultStatus,
+            dateApplied: dateFor(state.settings.defaultStatus),
+        };
         $("#jobFields").replaceChildren(
             ...FORM_LAYOUT.map(([key, span]) => {
-                const f = JT_FIELDS.find((x) => x.key === key);
-                let input;
-                if (hasMenu(f)) {
-                    input = formChoice(
-                        f,
-                        f.key === "status" ? state.settings.defaultStatus : "",
-                    );
-                } else if (f.type === "date") {
-                    input = formDate(f, f.key === "dateApplied" ? today() : "");
-                } else if (f.type === "long") {
-                    input = h("textarea", {
-                        name: f.key,
-                        rows: "3",
-                        class: "input",
-                    });
-                } else {
-                    input = h("input", {
-                        name: f.key,
-                        class: "input",
-                        type: f.type === "email" ? "email" : "text",
-                        spellcheck: f.type === "link" ? "false" : null,
-                    });
-                }
-                return h(
-                    "label",
-                    { style: "grid-column: span " + span },
-                    h("span", { id: "jl-" + f.key }, f.label),
-                    input,
-                );
+                const f = fieldByKey(key);
+                return formLabel(f, span, formField(f, start[key] || "", at), at);
             }),
             h("div", { class: "alert warn", id: "jobFormMsg", hidden: true }),
         );
-        $("#jobDialog").showModal();
+        openModal("#jobDialog");
         form.elements.company.focus();
     }
 
@@ -3291,7 +3900,7 @@
         queueRender();
         toast("Added " + describe(saved) + ".", {
             action: "Undo",
-            run: () => jtDeleteJobs([saved.id]),
+            run: () => undoAdd([saved]),
         });
     }
 
@@ -3396,15 +4005,7 @@
     /** Ctrl+V outside text boxes: jobs copied here go into the open sheet, if the clipboard still holds them. */
     function onPaste(e) {
         if (e.defaultPrevented || !state.copied || state.editing || $("dialog[open]")) return;
-        const target = e.target && e.target.closest ? e.target : null;
-        if (
-            target &&
-            (target.isContentEditable ||
-                target.closest(
-                    'input:not([type="checkbox"]):not([type="radio"]), textarea, select',
-                ))
-        )
-            return;
+        if (inTextBox(e)) return;
         const same = (t) => String(t || "").replace(/\r\n?/g, "\n").trim();
         const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
         if (!text || same(text) !== same(state.copied.text)) return;
@@ -3461,10 +4062,7 @@
                       (skipped === 1 ? " was" : " were") +
                       " already there."
                     : ""),
-            {
-                action: "Undo",
-                run: () => jtDeleteJobs(added.map((j) => j.id)),
-            },
+            { action: "Undo", run: () => undoAdd(added) },
         );
     }
 
@@ -3532,7 +4130,7 @@
             ? "Import " + plural(fresh.length, "job")
             : "Nothing new to import";
         confirm.disabled = !fresh.length;
-        $("#importDialog").showModal();
+        openModal("#importDialog");
     }
 
     async function confirmImport() {
@@ -3541,7 +4139,7 @@
         $("#importDialog").close();
         toast("Imported " + plural(added.length, "job") + ".", {
             action: "Undo",
-            run: () => jtDeleteJobs(added.map((j) => j.id)),
+            run: () => undoAdd(added),
         });
     }
 
@@ -3550,7 +4148,7 @@
         const added = await jtAddJobs(jtDummyJobs(50), state.sheets.active);
         toast("Added " + plural(added.length, "dummy job") + ".", {
             action: "Undo",
-            run: () => jtDeleteJobs(added.map((j) => j.id)),
+            run: () => undoAdd(added),
         });
     }
 
@@ -3566,6 +4164,9 @@
             hour: "numeric",
             minute: "2-digit",
         });
+
+    const KEEP_A_COPY =
+        "Removing the extension deletes them, so download a backup now and then.";
 
     /** Settings > Account: Google sign-in, and where the jobs are kept. With "failed", a sign-in error to show. */
     async function renderAccount(failed) {
@@ -3610,8 +4211,7 @@
                 label,
             );
         let note =
-            savedCount() +
-            " saved in this browser profile only. Removing the extension deletes them, so download a copy (Export) now and then.";
+            savedCount() + " saved in this browser profile only. " + KEEP_A_COPY;
         if (!st.ready) {
             $("#accountBox").replaceChildren(
                 h(
@@ -3853,11 +4453,12 @@
         renderCardStyles();
         readSiteAccess();
         renderDefaultStatus();
+        renderReminders();
+        $("#remindTestNote").textContent = REMIND_TEST_NOTE;
         renderAbout();
         $("#dataNote").textContent =
-            savedCount() +
-            " saved in this browser profile only. Removing the extension deletes them, so download a copy (Export) now and then.";
-        if (!$("#settingsDialog").open) $("#settingsDialog").showModal();
+            savedCount() + " saved in this browser profile only. " + KEEP_A_COPY;
+        openModal("#settingsDialog");
     }
 
     /* Settings > Theme: System, Light or Dark (base.css has the colors; theme.js applies them) */
@@ -4042,6 +4643,128 @@
         $('#cardStyle [data-choice="' + choice + '"]').focus();
     }
 
+    /* ------------------------------------------------------------ reminders */
+
+    /* Settings > Reminders: background.js shows them (remind.js says which) */
+    const REMIND_TEST_NOTE =
+        "Shows a sample notification. If nothing appears, turn on notifications for your browser in your computer’s settings.";
+
+    function renderReminders() {
+        $("#setInterviews").checked = !!state.settings.remindInterviews;
+        $("#setFollowUps").checked = !!state.settings.remindFollowUps;
+        const box = $("#followUpDays");
+        if (!box.children.length)
+            box.replaceChildren(
+                ...JT_FOLLOW_UP_DAYS.map((n) =>
+                    h(
+                        "button",
+                        {
+                            type: "button",
+                            "data-choice": String(n),
+                            "aria-label": n + " days",
+                            onclick: () => chooseFollowUpDays(n),
+                        },
+                        String(n),
+                    ),
+                ),
+            );
+        pressChoice(box, String(jtFollowUpDays(state.settings)));
+    }
+
+    /** Days without a reply before a job is marked, listed and reminded of. */
+    function chooseFollowUpDays(n) {
+        state.settings.followUpDays = n;
+        chrome.storage.sync.set({ followUpDays: n });
+        renderReminders();
+        queueRender();
+    }
+
+    async function testReminder() {
+        const res =
+            (await chrome.runtime.sendMessage({ type: "test-reminder" })) || {};
+        $("#remindTestNote").textContent = res.blocked
+            ? "Your browser doesn’t let Jobsave show notifications. Turn them on in the browser’s settings for Jobsave, then test again."
+            : "Sent. If nothing appeared, turn on notifications for your browser in your computer’s settings.";
+    }
+
+    /* --------------------------------------------------------------- backups */
+
+    /** Settings > Your data > Download: every sheet and its jobs, whole, in one file (backup.js). */
+    function downloadBackup() {
+        download(
+            "jobsave-backup-" + today() + ".json",
+            jtBackup(
+                state.sheets,
+                state.all,
+                chrome.runtime.getManifest().version,
+            ),
+            "application/json",
+        );
+        toast("Downloaded a backup of " + savedCount() + ".");
+    }
+
+    /** Restore: the file's jobs that aren't here are added, to their own sheets. */
+    async function onRestoreFile() {
+        const input = $("#restoreFile");
+        const file = input.files[0];
+        input.value = "";
+        if (!file) return;
+        const backup = jtReadBackup(await file.text());
+        if (backup.error) {
+            toast(backup.error, { error: true });
+            return;
+        }
+        let done;
+        try {
+            done = await jtRestoreBackup(backup);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (!done.jobs.length) {
+            toast(
+                backup.jobs.length
+                    ? "Every job in that backup is already here."
+                    : "That backup has no jobs in it.",
+            );
+            return;
+        }
+        $("#settingsDialog").close(); /* to see them */
+        const names = (list) => list.map((s) => "“" + s + "”").join(" and ");
+        toast(
+            "Restored " +
+                plural(done.jobs.length, "job") +
+                (done.sheets.length
+                    ? ", with the sheet" +
+                      (done.sheets.length > 1 ? "s " : " ") +
+                      names(done.sheets.map((s) => s.name))
+                    : "") +
+                "." +
+                (done.noRoom.length
+                    ? " There was no room for " +
+                      names(done.noRoom) +
+                      ", so " +
+                      (done.noRoom.length > 1 ? "their" : "its") +
+                      " jobs are in " +
+                      openSheet().name +
+                      "."
+                    : ""),
+            { action: "Undo", run: () => undoRestore(done) },
+        );
+    }
+
+    /** The restored jobs go again, then the sheets added for them, unless something else is in them by now. */
+    async function undoRestore(done) {
+        await undoAdd(done.jobs);
+        const added = new Set(done.sheets.map((s) => s.id));
+        if (!added.size) return;
+        const [sheets, jobs] = await Promise.all([jtSheets(), jtListJobs()]);
+        const used = new Set(jobs.map((j) => jtSheetOf(j, sheets)));
+        const list = sheets.list.filter((s) => !added.has(s.id) || used.has(s.id));
+        if (list.length < sheets.list.length)
+            await jtSaveSheets({ list, active: sheets.active });
+    }
+
     /* -------------------------------------------------- the card on every site */
 
     /**
@@ -4184,10 +4907,212 @@
                       ),
                   ]
                 : []),
+            h(
+                "div",
+                { class: "setting" },
+                h(
+                    "div",
+                    { class: "setting-text" },
+                    h("label", {}, "Send feedback"),
+                    h(
+                        "p",
+                        {},
+                        "Report a problem or share an idea. It goes straight to Jobsave’s inbox.",
+                    ),
+                ),
+                h(
+                    "button",
+                    {
+                        type: "button",
+                        class: "btn btn-secondary",
+                        id: "aboutFeedback",
+                        onclick: () => openFeedback(),
+                    },
+                    icon("message"),
+                    "Write a message",
+                ),
+            ),
             ...(pages.length
                 ? [h("p", { class: "about-links" }, ...pages)]
                 : []),
         );
+    }
+
+    /* ------------------------------------------------------------ feedback */
+
+    /*
+     * The feedback form (the top bar's Feedback, Settings > About, or Report it on the card that found no
+     * job details): feedback.js sends it. What's typed stays in the form until it's sent, or the page closes.
+     */
+    const FEEDBACK_HINTS = {
+        problem:
+            "What happened, and on which site? What did you expect instead?",
+        idea: "What would you like Jobsave to do, and when would you use it?",
+        other: "Anything you’d like to say or ask",
+    };
+
+    function openFeedback() {
+        renderFeedback();
+        openModal("#feedbackDialog");
+        $("#feedbackText").focus();
+    }
+
+    function renderFeedback() {
+        const box = $("#feedbackKind");
+        if (!box.children.length)
+            box.replaceChildren(
+                ...Object.entries(JT_FEEDBACK.kinds).map(([choice, name]) =>
+                    h(
+                        "button",
+                        {
+                            type: "button",
+                            "data-choice": choice,
+                            onclick: () => {
+                                state.feedback.kind = choice;
+                                renderFeedback();
+                                showFeedbackError("");
+                            },
+                        },
+                        name,
+                    ),
+                ),
+            );
+        pressChoice(box, state.feedback.kind);
+        $("#feedbackText").placeholder = FEEDBACK_HINTS[state.feedback.kind];
+        $("#feedbackDetailsText").textContent = jtFeedbackDetails();
+        countFeedback();
+    }
+
+    /** How long the message is, once it nears the most it can be. */
+    function countFeedback() {
+        const n = $("#feedbackText").value.length;
+        $("#feedbackCount").textContent =
+            n < JT_FEEDBACK.max - 300
+                ? ""
+                : n.toLocaleString("en-US") +
+                  " of " +
+                  JT_FEEDBACK.max.toLocaleString("en-US");
+    }
+
+    /** "Report it", on the card that found no job details: the form, with that page's address in it. */
+    async function reportPage() {
+        const saved = await chrome.storage.session
+            .get(JT_REPORT_KEY)
+            .catch(() => ({}));
+        const url = saved[JT_REPORT_KEY];
+        const box = $("#feedbackText");
+        if (url) {
+            chrome.storage.session.remove(JT_REPORT_KEY).catch(() => {});
+            const draft = box.value.trimEnd();
+            box.value =
+                (draft ? draft + "\n\n" : "") +
+                "Jobsave found no job details on this page:\n" +
+                url +
+                "\n\n";
+            state.feedback.kind = "problem";
+        }
+        openFeedback();
+        box.setSelectionRange(box.value.length, box.value.length);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendFeedback(e) {
+        e.preventDefault();
+        if (state.feedback.sending) return;
+        const text = $("#feedbackText");
+        const email = $("#feedbackEmail");
+        const message = {
+            kind: state.feedback.kind,
+            message: text.value,
+            email: email.value.trim(),
+            details: $("#feedbackDetails").checked ? jtFeedbackDetails() : "",
+        };
+        const length = message.message.trim().length;
+        const wrong =
+            length < JT_FEEDBACK.min || length > JT_FEEDBACK.max
+                ? ["message", text]
+                : message.email && !jtIsEmail(message.email)
+                  ? ["email", email]
+                  : null;
+        if (wrong) {
+            showFeedbackError(wrong[0]);
+            wrong[1].focus();
+            return;
+        }
+        const button = $("#feedbackSend");
+        const busy = (on) => {
+            state.feedback.sending = on;
+            button.setAttribute("aria-disabled", String(on)); /* not disabled, which would drop the focus */
+            button.textContent = on ? "Sending…" : "Send";
+        };
+        showFeedbackError("");
+        busy(true);
+        const code = await jtSendFeedback(message);
+        busy(false);
+        const dialog = $("#feedbackDialog");
+        if (code === "sent") {
+            /* unless it was changed while it was being sent */
+            if (text.value === message.message) {
+                text.value = "";
+                dialog.close();
+            }
+            toast("Thanks! Your message was sent.");
+            return;
+        }
+        showFeedbackError(code, message);
+        /* closed meanwhile: the message is still in the form */
+        if (!dialog.open)
+            toast("Your message wasn’t sent.", {
+                error: true,
+                action: "Show",
+                run: openFeedback,
+            });
+    }
+
+    /** Why the message wasn't sent, by its code (feedback.js); with the `message`, ways to send it as an email instead. */
+    function showFeedbackError(code, message) {
+        const box = $("#feedbackError");
+        box.hidden = !code;
+        if (!code) {
+            box.replaceChildren();
+            return;
+        }
+        const copy = () =>
+            copyWriting(jtFeedbackText(message), "Your message was");
+        box.replaceChildren(
+            icon("alert"),
+            h(
+                "span",
+                { class: "alert-text" },
+                JT_FEEDBACK.why[code] || JT_FEEDBACK.why.other,
+                message ? h("b", {}, " " + JT_FEEDBACK.email) : null,
+            ),
+            ...(message
+                ? [
+                      h(
+                          "a",
+                          {
+                              class: "btn btn-secondary",
+                              href: jtFeedbackMail(message),
+                              onclick: copy,
+                          },
+                          icon("mail"),
+                          "Write an email",
+                      ),
+                      h(
+                          "button",
+                          {
+                              type: "button",
+                              class: "btn btn-secondary",
+                              onclick: copy,
+                          },
+                          icon("copy"),
+                          "Copy message",
+                      ),
+                  ]
+                : []),
+        );
+        if (box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
     }
 
     /* ------------------------------------------------------------- updates */
@@ -4223,6 +5148,7 @@
     /**
      * A message at the bottom right, the same whatever happened: dark in a light theme and light in
      * a dark one, like the selection bar. An error (opts.error) is announced at once and stays longer.
+     * What its Undo takes back, Ctrl+Z does too (keepUndo).
      */
     function toast(text, opts) {
         opts = opts || {};
@@ -4231,6 +5157,8 @@
             { class: "toast", role: opts.error ? "alert" : "status" },
             h("span", {}, text),
         );
+        const step = opts.action === "Undo" ? keepUndo(text, opts.run) : null;
+        if (step) step.el = el;
         if (opts.action)
             el.append(
                 h(
@@ -4239,7 +5167,8 @@
                         type: "button",
                         onclick: () => {
                             dropToast(el);
-                            opts.run();
+                            if (step) takeBack(step);
+                            else opts.run();
                         },
                     },
                     opts.action,
@@ -4257,6 +5186,7 @@
                 icon("x"),
             ),
         );
+        placeToasts();
         const box = $("#toasts");
         box.append(el);
         /* past MAX_TOASTS the oldest go, except one being used from the keyboard (its Undo focused) */
@@ -4301,6 +5231,32 @@
         setTimeout(gone, 400);
     }
 
+    /* ------------------------------------------------------------- dialogs */
+
+    /**
+     * Open a dialog, over any other. An open dialog covers the rest of the page and makes it unclickable,
+     * messages and their Undo too, so they show inside the one on top.
+     */
+    function openModal(id) {
+        const dialog = $(id);
+        if (dialog.open) return;
+        dialog.showModal();
+        state.dialogs = state.dialogs.filter((d) => d !== dialog);
+        state.dialogs.push(dialog);
+        placeToasts();
+    }
+
+    /** Messages go inside the dialog on top, or back on the page. */
+    function placeToasts() {
+        const box = $("#toasts");
+        state.dialogs = state.dialogs.filter((d) => d.open);
+        const home = state.dialogs[state.dialogs.length - 1] || document.body;
+        if (box.parentElement === home) return;
+        /* moved where Chrome can (133), so messages showing don't slide in again */
+        if (home.moveBefore) home.moveBefore(box, null);
+        else home.append(box);
+    }
+
     /* --------------------------------------------------------------- wiring */
 
     function onStorageChange(changes, area) {
@@ -4314,10 +5270,12 @@
             renderSelection();
             renderHelp();
             if (changes.cardStyle) renderSiteAccess();
+            if (changes.followUpDays) queueRender(); /* which jobs are marked */
             if ($("#settingsDialog").open) {
                 renderThemes();
                 renderCardStyles();
                 renderDefaultStatus();
+                renderReminders();
             }
             return;
         }
@@ -4376,17 +5334,14 @@
             }
         });
         if (touched) state.all.sort(jtNewestFirst);
-        /* the job whose details are open was deleted (Delete forever, or on another computer) */
-        if (touched && state.details && !detailsJob() && $("#detailsDialog").open)
-            $("#detailsDialog").close();
-        else if (
+        /* the job whose details are open: changed, or deleted (Delete forever, or on another computer) */
+        if (
             state.details &&
             changes[JT_PREFIX + state.details.id] &&
             $("#detailsDialog").open
         ) {
-            /* changed in another tab: its heading, and a section waiting for its posting (nothing is typed there) */
-            renderDetailsHead(detailsJob());
-            if ($("#detailsPane .note.gate")) renderDetailsPane();
+            if (detailsJob()) refreshDetails();
+            else $("#detailsDialog").close();
         }
         if (moved !== null) sheetsChanged(moved);
         else if (touched) {
@@ -4398,10 +5353,11 @@
     /* ---------------------------------------------- job details and writing */
 
     /*
-     * Job details (the row menu, the card's Cover letter): the posting's text, kept with the job,
-     * and with writing set up (writing.js, jtAiReady) what Jobsave's server writes for the job from
-     * the user's resume. A section is drawn when it's shown, and again when writing ends; typing
-     * in it saves the text (saveSoon) without drawing it again.
+     * Job details (the row menu, a card on the board, the card's Cover letter): the job's columns to edit,
+     * what to do next and its history; the posting's text, kept with the job; and with writing set up
+     * (writing.js, jtAiReady) what Jobsave's server writes for the job from the user's resume. A section
+     * is drawn when it's shown, and again when writing ends; typing in it saves the text (saveSoon)
+     * without drawing it again.
      */
     const WRITING = {
         letter: {
@@ -4433,7 +5389,10 @@
             hint: "For example: their new mobile app, and my work on a similar one.",
         },
     };
-    const DETAIL_PANES = ["posting", "letter", "prep", "followUp", "thankYou", "answers"];
+    /* its sections: these always, and what's written for the job once writing is set up */
+    const DETAIL_PANES = ["details", "posting"];
+    const WRITING_PANES = [...Object.keys(WRITING), "answers"];
+    let detailVisits = 0;
     const costOf = (kind) => (state.ai.costs || JT_AI_COSTS)[kind] || 1;
     const detailsJob = () =>
         (state.details && state.all.find((j) => j.id === state.details.id)) ||
@@ -4444,7 +5403,7 @@
             ? jtResumeClean(state.resume.text).text
             : "";
 
-    /** Open a job's details at a section: "posting" (the default), a kind of text, or "answers". */
+    /** Open a job's details at a section: "details" (the default), "posting", a kind of text, or "answers". */
     async function openDetails(id, pane, tries = 0) {
         const job = state.all.find((j) => j.id === id);
         if (!job) {
@@ -4455,10 +5414,12 @@
         closeMenus();
         flushDetails();
         const ai = jtAiReady();
-        if (!ai || !DETAIL_PANES.includes(pane)) pane = "posting";
+        if (!DETAIL_PANES.concat(ai ? WRITING_PANES : []).includes(pane))
+            pane = "details";
         state.details = {
             id,
             pane,
+            visit: ++detailVisits /* what's typed in a box on one visit is one step to undo */,
             busy: null,
             error: null,
             notes: {},
@@ -4467,7 +5428,6 @@
             timers: {},
             pending: {},
         };
-        $("#detailsDialog").classList.toggle("posting-only", !ai);
         document
             .querySelectorAll("#detailsDialog .settings-nav [data-ai]")
             .forEach((b) => {
@@ -4477,7 +5437,7 @@
         if (ai) await refreshSignIn().catch(() => {});
         if (!state.details || state.details.id !== id) return;
         showDetailsPane(pane);
-        if (!$("#detailsDialog").open) $("#detailsDialog").showModal();
+        openModal("#detailsDialog");
         if (ai && state.ai.signedIn) refreshCredits().catch(() => {});
     }
 
@@ -4504,12 +5464,245 @@
         const job = detailsJob();
         if (!d || !job) return;
         const parts =
-            d.pane === "posting"
-                ? postingPane(job)
-                : d.pane === "answers"
-                  ? answersPane(job)
-                  : writingPane(job, d.pane);
+            d.pane === "details"
+                ? detailsPane(job)
+                : d.pane === "posting"
+                  ? postingPane(job)
+                  : d.pane === "answers"
+                    ? answersPane(job)
+                    : writingPane(job, d.pane);
+        closePicker(); /* a menu or calendar of the section before */
         $("#detailsPane").replaceChildren(...parts.filter(Boolean));
+    }
+
+    /** The job changed: here, in another tab or on another computer. Show it, but leave what's being typed alone. */
+    function refreshDetails() {
+        const job = detailsJob();
+        const { pane, pending } = state.details;
+        const show = (box, value, key) => {
+            if (box.setValue) {
+                if (box.value !== value) box.setValue(value);
+            } else if (
+                box.value !== value &&
+                box !== document.activeElement &&
+                !pending[key]
+            )
+                box.value = value;
+        };
+        renderDetailsHead(job);
+        if (pane === "details") {
+            redraw($("#detailsActions"), detailActions(job), $("#detailsHead"));
+            $("#detailsFields")
+                .querySelectorAll("[name]")
+                .forEach((box) => show(box, job[box.name] || "", box.name));
+            redraw($("#detailsHistory"), historyLines(job), $("#historyHead"));
+        } else if (pane === "posting")
+            show($("#postingText"), job.description || "", "description");
+        /* waiting for its posting: nothing is typed there */
+        else if ($("#detailsPane .note.gate")) renderDetailsPane();
+    }
+
+    /** Draw a list of buttons again if it changed. The keyboard's place in it is kept, or goes to `heading`. */
+    function redraw(box, parts, heading) {
+        const next = h("div", {}, ...parts);
+        if (next.innerHTML === box.innerHTML) return;
+        const at = document.activeElement;
+        const key = box.contains(at) ? at.dataset.key || "" : null;
+        box.replaceChildren(...next.childNodes);
+        if (key === null) return;
+        const same = Array.from(box.querySelectorAll("[data-key]")).find(
+            (b) => b.dataset.key === key,
+        );
+        (same || heading).focus({ preventScroll: true });
+    }
+
+    /** The first section: what to do next, the job's columns, and its history. */
+    function detailsPane(job) {
+        const at = { ids: "d", change: (value, f) => saveDetail(job.id, f.key, value) };
+        const field = ([key, span]) => {
+            const f = fieldByKey(key);
+            const box = formField(f, job[key] || "", at);
+            if (!box.setValue)
+                box.addEventListener("input", () =>
+                    typeDetail(job.id, key, () => box.value.trim()),
+                );
+            return formLabel(f, span, box, at);
+        };
+        return [
+            /* where the keyboard starts when the details open (not on their close button) */
+            h("h3", { id: "detailsHead", tabindex: "-1", autofocus: "" }, "Details"),
+            h(
+                "div",
+                { class: "detail-actions", id: "detailsActions" },
+                ...detailActions(job),
+            ),
+            h(
+                "div",
+                { class: "form-grid", id: "detailsFields" },
+                ...FORM_LAYOUT.map(field),
+            ),
+            h("h3", { id: "historyHead", tabindex: "-1" }, "History"),
+            h(
+                "ol",
+                {
+                    class: "history",
+                    id: "detailsHistory",
+                    "aria-labelledby": "historyHead",
+                },
+                ...historyLines(job),
+            ),
+        ];
+    }
+
+    /** Save one of the job's columns (or its posting), if it changed. */
+    async function saveDetail(id, key, value, tag) {
+        const job = state.all.find((j) => j.id === id);
+        if (!job || value === (job[key] || "")) return;
+        keepSaved(await saveField(job, key, value, tag));
+    }
+
+    /** The same for a box being typed in: once typing stops. */
+    function typeDetail(id, key, read) {
+        const tag = "details " + state.details.visit + " " + key;
+        saveSoon(key, () => saveDetail(id, key, read(), tag));
+    }
+
+    /** What to do next with the job, as far as Jobsave can tell. */
+    function detailActions(job) {
+        const waited = daysWaited(job);
+        const button = (key, name, label, run) =>
+            h(
+                "button",
+                {
+                    type: "button",
+                    class: "btn btn-secondary",
+                    "data-key": key,
+                    onclick: run,
+                },
+                icon(name),
+                label,
+            );
+        return [
+            isWebLink(job.link)
+                ? h(
+                      "a",
+                      {
+                          class: "btn btn-secondary",
+                          "data-key": "page",
+                          href: job.link,
+                          target: "_blank",
+                          rel: "noopener",
+                      },
+                      icon("external"),
+                      "Open the job’s page",
+                  )
+                : null,
+            hasInterview(job)
+                ? button("calendar", "calendarPlus", "Add to Google Calendar", () =>
+                      addToCalendar(detailsJob()),
+                  )
+                : null,
+            ...(waited >= 1
+                ? [
+                      button("follow", "reply", "Mark as followed up", () =>
+                          markFollowedUp([job.id]),
+                      ),
+                      h(
+                          "span",
+                          {
+                              class:
+                                  "detail-wait" +
+                                  (needsFollowUp(job) ? " due" : ""),
+                          },
+                          waitText(job, waited),
+                      ),
+                  ]
+                : []),
+        ].filter(Boolean);
+    }
+
+    /** The job's history, the latest first: when it was saved, its statuses since, and its follow-ups. */
+    function historyLines(job) {
+        const list = (job.history || []).slice();
+        /* a job whose status never changed has only the one it was saved with */
+        if (!list.some((x) => !x.followUp))
+            list.unshift({ status: job.status, at: job.createdAt });
+        const saved = list.find((x) => !x.followUp);
+        const line = (x) => {
+            const status = x.status ? statusPill(x.status) : null;
+            const what = x.followUp
+                ? ["Followed up"]
+                : x === saved
+                  ? status
+                      ? ["Saved as ", status]
+                      : ["Saved"]
+                  : status
+                    ? ["Changed to ", status]
+                    : ["Status cleared"];
+            return h(
+                "li",
+                {},
+                h("span", { class: "history-what" }, ...what),
+                h(
+                    "time",
+                    { datetime: x.at, title: savedWhen(x.at) },
+                    prettyDate(jtLocalDay(x.at)),
+                ),
+                job.history && jtCanDrop(job.history, x)
+                    ? h(
+                          "button",
+                          {
+                              type: "button",
+                              class: "icon-btn",
+                              "data-key": x.at,
+                              title: "Remove from the history",
+                              "aria-label":
+                                  "Remove “" +
+                                  (x.followUp
+                                      ? "Followed up"
+                                      : x.status
+                                        ? "Changed to " + x.status
+                                        : "Status cleared") +
+                                  "” from the history",
+                              onclick: () => dropHistory(job.id, x),
+                          },
+                          icon("x"),
+                      )
+                    : null,
+            );
+        };
+        return list.map(line).reverse();
+    }
+
+    /** Take out a status chosen by mistake, or a follow-up: Stats counts with the history. */
+    async function dropHistory(id, line) {
+        let was;
+        try {
+            was = await jtDropHistory(id, line);
+        } catch (err) {
+            toast(err.message, { error: true });
+            return;
+        }
+        if (was)
+            toast("Removed from the history.", {
+                action: "Undo",
+                run: () => putBack([was]),
+            });
+    }
+
+    /** The details closed: the keyboard goes back to the job, where it's drawn anew since. */
+    function leaveDetails() {
+        flushDetails();
+        closePicker();
+        if (document.activeElement !== document.body) return;
+        const { id } = state.details || {};
+        const card = board.card(id);
+        const back = card
+            ? card.querySelector(".card-open")
+            : Array.from($("#stats").querySelectorAll("[data-key]")).find(
+                  (b) => b.dataset.key === "next-" + id,
+              );
+        if (back) back.focus({ preventScroll: true });
     }
 
     /** Save typing half a second after it stops (and when the details close). */
@@ -4535,14 +5728,14 @@
         d.timers = {};
     }
 
-    /* what a save changed, here at once (the storage change follows) */
+    /* the job as a save left it, here at once (the storage change follows) */
     function keepSaved(saved) {
-        const job = state.all.find((j) => j.id === saved.id);
+        const job = saved && state.all.find((j) => j.id === saved.id);
         if (!job) return;
-        ["description", "writing"].forEach((k) => {
-            if (saved[k] === undefined) delete job[k];
-            else job[k] = saved[k];
+        Object.keys(job).forEach((k) => {
+            if (!(k in saved)) delete job[k];
         });
+        Object.assign(job, saved);
     }
 
     function postingPane(job) {
@@ -4556,11 +5749,7 @@
         });
         box.value = job.description || "";
         box.addEventListener("input", () =>
-            saveSoon("posting", async () =>
-                keepSaved(
-                    await jtUpdateJob(job.id, { description: box.value }),
-                ),
-            ),
+            typeDetail(job.id, "description", () => box.value),
         );
         return [
             h("h3", { id: "postingHead" }, "Posting"),
@@ -5387,7 +6576,20 @@
             });
     }
 
+    /* what a notification, the popup or the card opens this page for (background.js, openApp): the end of
+       its address, or a message when it's open already */
+    const PROMPTS = new Map([
+        ["site-access", offerSiteAccess],
+        ["feedback", reportPage],
+        ["follow-up", showFollowUps],
+        ["coming-up", showComingUp],
+    ]);
+
     function wire() {
+        $("#views").addEventListener("click", (e) => {
+            const b = e.target.closest("[data-view]");
+            if (b) showView(b.dataset.view);
+        });
         $("#manualBtn").addEventListener("click", openJobDialog);
         $("#devAddBtn").hidden = !new URLSearchParams(location.search).has(
             "dev",
@@ -5427,12 +6629,14 @@
             startEdit(td);
         });
         $("#rows").addEventListener("keydown", onGridKey);
-        $("#rows").addEventListener("mousedown", onRowPress);
-        $("#rows").addEventListener("contextmenu", onRowMenu);
-        /* a new job's highlight goes when the pointer moves over it (rows moving under a still pointer
-           send nothing), or when the keyboard reaches it; and when you leave the page */
-        $("#rows").addEventListener("pointermove", seeFresh);
-        $("#rows").addEventListener("focusin", seeFresh);
+        for (const id of ["#rows", "#board"]) {
+            $(id).addEventListener("mousedown", onRowPress);
+            $(id).addEventListener("contextmenu", onRowMenu);
+            /* a new job's highlight goes when the pointer moves over it (rows moving under a still pointer
+               send nothing), or when the keyboard reaches it; and when you leave the page */
+            $(id).addEventListener("pointermove", seeFresh);
+            $(id).addEventListener("focusin", seeFresh);
+        }
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("pagehide", moveOn);
         /* copied jobs: Ctrl+V, or Paste in the menu where there's no row; copying other text forgets them */
@@ -5540,6 +6744,7 @@
             if (e.key === "Escape") closeMenus();
         });
         document.addEventListener("keydown", onSelectionKey);
+        document.addEventListener("keydown", onUndoKey);
         $("#importBtn").addEventListener("click", () =>
             $("#importFile").click(),
         );
@@ -5549,6 +6754,7 @@
             removeJobs(Array.from(state.selected)),
         );
         $("#selCopy").addEventListener("click", () => exportAs("copy"));
+        $("#selStatus").addEventListener("click", pickSelectedStatus);
         $("#selFavorite").addEventListener("click", () =>
             toggleFavorite(Array.from(state.selected)),
         );
@@ -5562,11 +6768,20 @@
             .forEach((b) =>
                 b.addEventListener("click", () => b.closest("dialog").close()),
             );
+        document
+            .querySelectorAll("dialog")
+            .forEach((d) => d.addEventListener("close", placeToasts));
 
+        $("#feedbackBtn").addEventListener("click", openFeedback);
+        $("#feedbackForm").addEventListener("submit", sendFeedback);
+        $("#feedbackForm").addEventListener("input", () => {
+            countFeedback();
+            showFeedbackError(""); /* it was about what was there before */
+        });
         $("#reloadExtension").addEventListener("click", reloadExtension);
         $("#helpBtn").addEventListener("click", () => {
             renderHelp();
-            $("#helpDialog").showModal();
+            openModal("#helpDialog");
         });
         $("#helpTurnOn").addEventListener("click", () =>
             chrome.storage.sync.set({ autoOnApply: true }),
@@ -5589,11 +6804,24 @@
         chrome.permissions.onAdded.addListener(accessChanged);
         chrome.permissions.onRemoved.addListener(accessChanged);
         $("#cardTest").addEventListener("click", testCard);
+        for (const [id, key] of [
+            ["#setInterviews", "remindInterviews"],
+            ["#setFollowUps", "remindFollowUps"],
+        ])
+            $(id).addEventListener("change", (e) =>
+                chrome.storage.sync.set({ [key]: e.target.checked }),
+            );
+        $("#remindTest").addEventListener("click", testReminder);
+        $("#backupBtn").addEventListener("click", downloadBackup);
+        $("#restoreBtn").addEventListener("click", () =>
+            $("#restoreFile").click(),
+        );
+        $("#restoreFile").addEventListener("change", onRestoreFile);
         $("#detailsDialog .settings-nav").addEventListener("click", (e) => {
             const b = e.target.closest("[data-pane]");
             if (b && state.details) showDetailsPane(b.dataset.pane);
         });
-        $("#detailsDialog").addEventListener("close", flushDetails);
+        $("#detailsDialog").addEventListener("close", leaveDetails);
         $("#resumeUpload").addEventListener("click", () =>
             $("#resumeInput").click(),
         );
@@ -5625,12 +6853,13 @@
             );
             if (sample) sample.remove();
         });
-        /* pressing outside Settings, "How to add jobs", "Add manually" or "Delete sheet?" (on the dimmed page) closes it */
+        /* pressing outside these (on the dimmed page) closes them; Import's question stays */
         [
             "#settingsDialog",
             "#helpDialog",
             "#jobDialog",
             "#sheetDeleteDialog",
+            "#feedbackDialog",
             "#detailsDialog",
         ].forEach((id) => {
             const dialog = $(id);
@@ -5649,7 +6878,7 @@
                 pointOut(msg.id);
                 if (msg.write) openDetails(msg.id, msg.write);
             }
-            if (msg && msg.type === "site-access") offerSiteAccess();
+            if (msg && PROMPTS.has(msg.type)) PROMPTS.get(msg.type)();
         });
     }
 
@@ -5658,9 +6887,9 @@
         wire();
         watchBars();
         state.settings = await jtSettings();
-        state.layout = readLayout(
-            (await chrome.storage.local.get(LAYOUT_KEY))[LAYOUT_KEY],
-        );
+        const kept = await chrome.storage.local.get([LAYOUT_KEY, VIEW_KEY]);
+        state.layout = readLayout(kept[LAYOUT_KEY]);
+        if (kept[VIEW_KEY] === "board") state.view = state.listView = "board";
         await jtMigrate(); /* before showing them: jobs saved by an older version */
         state.sheets = await jtSheets();
         await readFresh();
@@ -5690,10 +6919,12 @@
         } else if (location.hash === "#settings") openSettings();
         renderTopLinks();
         const bars = [checkForUpdate().catch(() => {})];
-        if (location.hash === "#site-access") {
+        const prompt = location.hash.slice(1);
+        if (PROMPTS.has(prompt)) {
             history.replaceState(null, "", location.pathname + location.search);
-            bars.push(offerSiteAccess());
-        } else bars.push(readSiteAccess().catch(() => {}));
+            bars.push(PROMPTS.get(prompt)());
+        }
+        if (prompt !== "site-access") bars.push(readSiteAccess().catch(() => {}));
         /* a rating is asked for only once the other bars had their turn */
         Promise.all(bars)
             .then(rateAsk)

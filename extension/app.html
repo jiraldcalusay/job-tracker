@@ -19,9 +19,37 @@
                     <span class="wordmark-mark"></span
                     ><span class="wordmark-j">J</span>obsave
                 </div>
+                <!-- how the open sheet's jobs show (app.js, showView) -->
+                <div
+                    class="segmented views"
+                    id="views"
+                    role="group"
+                    aria-label="Show jobs as"
+                >
+                    <button type="button" data-view="table" title="Table">
+                        <i data-icon="table"></i
+                        ><span class="btn-label">Table</span>
+                    </button>
+                    <button
+                        type="button"
+                        data-view="board"
+                        title="Board: a column for each stage"
+                    >
+                        <i data-icon="board"></i
+                        ><span class="btn-label">Board</span>
+                    </button>
+                    <button
+                        type="button"
+                        data-view="stats"
+                        title="Stats: how your search is going"
+                    >
+                        <i data-icon="chart"></i
+                        ><span class="btn-label">Stats</span>
+                    </button>
+                </div>
                 <div class="topbar-actions">
                     <!-- Jobsave's website (the landing page) and a tip page: each shown once links.js has
-                         its address, and only their icons in a narrow window (app.css) -->
+                         its address. A narrow window has room only for the icons (app.css) -->
                     <a
                         class="btn btn-ghost"
                         id="homeLink"
@@ -45,17 +73,31 @@
                     <button
                         type="button"
                         class="btn btn-ghost"
+                        id="feedbackBtn"
+                        aria-haspopup="dialog"
+                        title="Report a problem or share an idea"
+                    >
+                        <i data-icon="message"></i
+                        ><span class="btn-label">Feedback</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-ghost"
                         id="helpBtn"
                         aria-haspopup="dialog"
+                        title="How to add jobs"
                     >
-                        <i data-icon="help"></i>How to add jobs
+                        <i data-icon="help"></i
+                        ><span class="btn-label">How to add jobs</span>
                     </button>
                     <button
                         type="button"
                         class="btn btn-ghost"
                         id="settingsBtn"
+                        title="Settings"
                     >
-                        <i data-icon="settings"></i>Settings
+                        <i data-icon="settings"></i
+                        ><span class="btn-label">Settings</span>
                     </button>
                 </div>
             </header>
@@ -181,7 +223,7 @@
                     >
                         <i data-icon="plus"></i>Add 50 dummy jobs
                     </button>
-                    <div class="menu-wrap">
+                    <div class="menu-wrap table-only">
                         <button
                             type="button"
                             class="btn btn-secondary"
@@ -303,6 +345,9 @@
                         <tbody id="rows"></tbody>
                     </table>
                 </div>
+                <!-- the other two views: board.js and stats.js draw them -->
+                <div class="board" id="board" hidden></div>
+                <div class="stats" id="stats" hidden></div>
                 <div class="empty" id="empty" hidden></div>
                 <footer class="table-foot" id="tableFoot">
                     <!-- the sheets, on the left: Add a sheet, then a tab for each (renderSheets) -->
@@ -323,9 +368,16 @@
                         <kbd>Enter</kbd> save <span class="dot">&middot;</span>
                         <kbd>Esc</kbd> cancel <span class="dot">&middot;</span>
                         <kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd
-                        ><kbd>&rarr;</kbd> move</span
+                        ><kbd>&rarr;</kbd> move
+                        <span class="dot">&middot;</span>
+                        <kbd>Ctrl+Z</kbd> undo</span
                     >
-                    <!-- in place of the editing keys while the trash shows -->
+                    <!-- in place of the editing keys: on the board, and while the trash shows -->
+                    <span class="hint board-hint"
+                        >Drag a job to another column to change its status
+                        <span class="dot">&middot;</span> click it for its
+                        details</span
+                    >
                     <span class="hint trash-hint"
                         >Jobs in the trash can&rsquo;t be edited. Restore them
                         to make changes.</span
@@ -352,7 +404,16 @@
                 <i data-icon="star"></i
                 ><span id="selFavoriteLabel">Favorite</span>
             </button>
-            <!-- in the trash, in place of Favorite -->
+            <button
+                type="button"
+                id="selStatus"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Change the status of the selected jobs"
+            >
+                <i data-icon="status"></i>Status
+            </button>
+            <!-- in the trash, in place of Favorite and Status -->
             <button type="button" id="selRestore" hidden>
                 <i data-icon="reset"></i>Restore
             </button>
@@ -442,6 +503,12 @@
                                 use the Jobsave button in the browser toolbar,
                                 or press <kbd>Alt</kbd> <kbd>Shift</kbd>
                                 <kbd>J</kbd>.
+                            </p>
+                            <p>
+                                Not applying yet? Choose
+                                <b>Save for later</b> instead: the job waits
+                                under <b>To apply</b>, and clicking its Apply
+                                button later marks it as applied.
                             </p>
                         </div>
                     </li>
@@ -553,7 +620,103 @@
             </div>
         </dialog>
 
-        <!-- a job's posting, and (with writing set up) what's written for it: app.js, openDetails -->
+        <!-- a message to Jobsave's inbox (feedback.js) -->
+        <dialog
+            id="feedbackDialog"
+            aria-labelledby="feedbackTitle"
+            aria-describedby="feedbackIntro"
+        >
+            <form id="feedbackForm" method="dialog" novalidate>
+                <div class="dialog-head">
+                    <h2 id="feedbackTitle">Send feedback</h2>
+                    <p id="feedbackIntro">
+                        A problem or an idea? It goes straight to
+                        Jobsave&rsquo;s inbox.
+                    </p>
+                    <button
+                        type="button"
+                        class="icon-btn dialog-x"
+                        data-close
+                        aria-label="Close"
+                    >
+                        <i data-icon="x"></i>
+                    </button>
+                </div>
+                <div class="dialog-body stack">
+                    <div
+                        class="segmented kinds"
+                        id="feedbackKind"
+                        role="group"
+                        aria-label="What it is about"
+                    ></div>
+                    <label class="field" for="feedbackText">
+                        <span class="field-head"
+                            >Your message<span
+                                class="fine"
+                                id="feedbackCount"
+                            ></span
+                        ></span>
+                        <textarea
+                            class="input"
+                            id="feedbackText"
+                            rows="5"
+                            maxlength="2000"
+                            aria-describedby="feedbackError"
+                        ></textarea>
+                    </label>
+                    <label class="field" for="feedbackEmail">
+                        <span
+                            >Your email
+                            <span class="fine"
+                                >(optional, only if you&rsquo;d like a
+                                reply)</span
+                            ></span
+                        >
+                        <input
+                            class="input"
+                            id="feedbackEmail"
+                            type="email"
+                            maxlength="254"
+                            autocomplete="email"
+                            placeholder="you@example.com"
+                        />
+                    </label>
+                    <label class="check-row">
+                        <input type="checkbox" id="feedbackDetails" checked />
+                        <span
+                            >Include these details, which help find problems:
+                            <span
+                                class="fine"
+                                id="feedbackDetailsText"
+                            ></span></span
+                    ></label>
+                    <p class="fine">
+                        Your jobs, resume and account are never sent with it.
+                    </p>
+                    <div
+                        class="alert warn"
+                        id="feedbackError"
+                        role="alert"
+                        hidden
+                    ></div>
+                </div>
+                <div class="dialog-foot">
+                    <button type="button" class="btn btn-secondary" data-close>
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        class="btn btn-primary"
+                        id="feedbackSend"
+                        value="send"
+                    >
+                        Send
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <!-- a job's details and history, its posting, and (with writing set up) what's written for it: app.js, openDetails -->
         <dialog
             id="detailsDialog"
             class="settings-dialog details-dialog"
@@ -573,6 +736,9 @@
             </div>
             <div class="settings-layout">
                 <nav class="settings-nav" aria-label="Job details sections">
+                    <button type="button" data-pane="details">
+                        <i data-icon="briefcase"></i>Details
+                    </button>
                     <button type="button" data-pane="posting">
                         <i data-icon="fileText"></i>Posting
                     </button>
@@ -632,6 +798,9 @@
                     </button>
                     <button type="button" data-pane="card">
                         <i data-icon="cardCorner"></i>Confirmation card
+                    </button>
+                    <button type="button" data-pane="reminders">
+                        <i data-icon="bell"></i>Reminders
                     </button>
                     <button type="button" data-pane="data">
                         <i data-icon="database"></i>Your data
@@ -827,11 +996,129 @@
                             </button>
                         </div>
                     </section>
+                    <section
+                        data-pane="reminders"
+                        aria-labelledby="paneReminders"
+                        hidden
+                    >
+                        <h3 id="paneReminders">Reminders</h3>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label for="setInterviews">Interviews</label>
+                                <p>
+                                    A notification the day before, and another
+                                    on the day.
+                                </p>
+                            </div>
+                            <input
+                                type="checkbox"
+                                class="switch"
+                                id="setInterviews"
+                            />
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label for="setFollowUps"
+                                    >Applications without a reply</label
+                                >
+                                <p>
+                                    One notification for each job, when it may
+                                    be time to follow up.
+                                </p>
+                            </div>
+                            <input
+                                type="checkbox"
+                                class="switch"
+                                id="setFollowUps"
+                            />
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="followUpDaysLabel"
+                                    >Days without a reply</label
+                                >
+                                <p>
+                                    Jobs that have waited this long are marked,
+                                    and the filter lists them under Needs
+                                    follow-up.
+                                </p>
+                            </div>
+                            <div
+                                class="segmented"
+                                id="followUpDays"
+                                role="group"
+                                aria-labelledby="followUpDaysLabel"
+                            ></div>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="remindTestLabel">Preview</label>
+                                <p id="remindTestNote" aria-live="polite">
+                                    Shows a sample notification. If nothing
+                                    appears, turn on notifications for your
+                                    browser in your computer&rsquo;s settings.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="remindTest"
+                                aria-describedby="remindTestNote"
+                            >
+                                Test
+                            </button>
+                        </div>
+                        <p class="fine">
+                            Reminders show once a day, from 7 in the morning,
+                            while your browser is open.
+                        </p>
+                    </section>
                     <section data-pane="data" aria-labelledby="paneData" hidden>
                         <h3 id="paneData">Your data</h3>
                         <div class="note">
                             <i data-icon="info"></i>
                             <p id="dataNote"></p>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="backupLabel">Download a backup</label>
+                                <p id="backupNote">
+                                    One file with every sheet: the jobs, their
+                                    postings and history, favorites and the
+                                    trash. Your resume isn&rsquo;t in it.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="backupBtn"
+                                aria-describedby="backupNote"
+                            >
+                                <i data-icon="download"></i>Download
+                            </button>
+                        </div>
+                        <div class="setting">
+                            <div class="setting-text">
+                                <label id="restoreLabel">Restore a backup</label>
+                                <p id="restoreNote">
+                                    Adds the jobs in the file that aren&rsquo;t
+                                    here. Nothing here is changed or deleted.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="restoreBtn"
+                                aria-describedby="restoreNote"
+                            >
+                                <i data-icon="upload"></i>Choose a file
+                            </button>
+                            <input
+                                type="file"
+                                id="restoreFile"
+                                accept=".json,application/json"
+                                hidden
+                            />
                         </div>
                     </section>
                     <section
@@ -849,11 +1136,16 @@
         <script src="icons.js"></script>
         <script src="job.js"></script>
         <script src="store.js"></script>
+        <script src="remind.js"></script>
         <script src="cloud-config.js"></script>
         <script src="writing.js"></script>
+        <script src="feedback.js"></script>
         <script src="toast.js"></script>
         <script src="links.js"></script>
         <script src="export.js"></script>
+        <script src="backup.js"></script>
+        <script src="stats.js"></script>
+        <script src="board.js"></script>
         <script src="dev.js"></script>
         <script src="app.js"></script>
     </body>

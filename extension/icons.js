@@ -43,6 +43,17 @@ var JT_ICONS = {
   /* Move to (another sheet): an arrow that turns. At 16px a unit is 2/3 of a pixel, so a straight line at a multiple
      of 3 falls between two pixels and looks blurry (a table grid did); these are at 0.75 + 1.5n, on whole pixels. */
   moveTo: [['path', 'M3.75 20.25v-8a4 4 0 0 1 4-4h12.5'], ['path', 'm15.75 12.75 4.5-4.5-4.5-4.5']],
+  /* the page's views, on whole pixels too: rows, columns of cards, bars */
+  table: [['rect', { x: 2.25, y: 3.75, width: 19.5, height: 16.5, rx: 2.25 }], ['path', 'M2.25 9.75h19.5'], ['path', 'M2.25 15.75h19.5'], ['path', 'M8.25 9.75v10.5']],
+  board: [['rect', { x: 2.25, y: 3.75, width: 6, height: 16.5, rx: 1.5 }], ['rect', { x: 11.25, y: 3.75, width: 6, height: 10.5, rx: 1.5 }], ['path', 'M21.75 5.25v6']],
+  chart: [['path', 'M3.75 20.25v-7.5'], ['path', 'M9.75 20.25V3.75'], ['path', 'M15.75 20.25v-10.5'], ['path', 'M21.75 20.25v-4.5']],
+  bookmark: [['path', 'M18.75 21.75 12 17.25l-6.75 4.5V4.5a2.25 2.25 0 0 1 2.25-2.25h9a2.25 2.25 0 0 1 2.25 2.25z']],
+  /* the feedback form */
+  message: [['path', 'M21.75 14.25a2.25 2.25 0 0 1-2.25 2.25H8.25l-4.5 4.5v-15a2.25 2.25 0 0 1 2.25-2.25h13.5a2.25 2.25 0 0 1 2.25 2.25z']],
+  bell: [['path', 'M18 8.25a6 6 0 0 0-12 0c0 6.75-2.25 8.25-2.25 8.25h16.5S18 15 18 8.25'], ['path', 'M13.73 20.25a2 2 0 0 1-3.46 0']],
+  calendarPlus: [['path', 'M20.25 12.75v-6.75a2.25 2.25 0 0 0-2.25-2.25H6a2.25 2.25 0 0 0-2.25 2.25v12a2.25 2.25 0 0 0 2.25 2.25h6.75'], ['path', 'M15.75 2.25v3'], ['path', 'M8.25 2.25v3'], ['path', 'M3.75 9.75h16.5'], ['path', 'M18.75 15.75v6'], ['path', 'M15.75 18.75h6']],
+  reply: [['path', 'm8.25 15.75-4.5-4.5 4.5-4.5'], ['path', 'M20.25 18.75v-3.5a4 4 0 0 0-4-4H3.75']],
+  archive: [['rect', { x: 2.25, y: 3.75, width: 19.5, height: 4.5, rx: 1.5 }], ['path', 'M3.75 8.25v9.75a2.25 2.25 0 0 0 2.25 2.25h12a2.25 2.25 0 0 0 2.25-2.25V8.25'], ['path', 'M9.75 12.75h4.5']],
   inbox: [['path', 'M22 12h-6l-2 3h-4l-2-3H2'], ['path', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z']],
   pointer: [['path', 'M14 4.1 12 6'], ['path', 'm5.1 8-2.9-.8'], ['path', 'm6 12-1.9 2'], ['path', 'M7.2 2.2 8 5.1'], ['path', 'M9.04 9.69a.5.5 0 0 1 .65-.65l11 4.5a.5.5 0 0 1-.07.95l-4.35 1.04a1 1 0 0 0-.74.74l-1.04 4.35a.5.5 0 0 1-.95.07z']],
   menu: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ['path', 'M7 8h10'], ['path', 'M7 12h10'], ['path', 'M7 16h6']],

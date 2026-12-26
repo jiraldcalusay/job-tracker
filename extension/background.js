@@ -3,15 +3,16 @@
  *
  * Saves jobs to the Jobsave list (chrome.storage.local, see store.js):
  *   - when you click Apply on a job site (content.js; can be switched off),
- *   - from the right-click menu: Jobsave > Add this job,
+ *   - from the right-click menu: Jobsave > Add this job, or Save for later (not applied to yet),
  *   - from the toolbar popup or Alt+Shift+J.
+ * Once a day it also reminds you of interviews and of applications without a reply (remind.js).
  */
-importScripts('job.js', 'extractor.js', 'store.js', 'cloud-config.js', 'cloud.js', 'toast.js'); /* normalizeJob_ & co., trackJobBookmarklet_, the job list, saving to an account, the card */
+importScripts('job.js', 'extractor.js', 'store.js', 'remind.js', 'cloud-config.js', 'cloud.js', 'toast.js'); /* normalizeJob_ & co., trackJobBookmarklet_, the job list, what's worth a reminder, saving to an account, the card */
 
 var MENU_CONTEXTS = ['page', 'frame', 'selection', 'link', 'image'];
 var APP_PAGE = 'app.html';
 /* messages only the extension's own pages may send */
-var PAGES_ONLY = { 'add-active-tab': true, 'set-auto': true, 'set-sheet': true, status: true,
+var PAGES_ONLY = { 'add-active-tab': true, 'save-for-later': true, 'test-reminder': true, 'set-auto': true, 'set-sheet': true, status: true,
   'cloud-status': true, 'cloud-sign-in': true, 'cloud-finish-sign-in': true, 'cloud-sign-out': true, 'cloud-sync': true, 'cloud-delete-account': true,
   'test-card': true, 'test-card-button': true, 'cloud-token': true };
 
@@ -19,11 +20,13 @@ chrome.runtime.onInstalled.addListener(function (details) {
   chrome.contextMenus.removeAll(function () {
     chrome.contextMenus.create({ id: 'jt', title: 'Jobsave', contexts: MENU_CONTEXTS });
     chrome.contextMenus.create({ id: 'jt-add', parentId: 'jt', title: 'Add this job', contexts: MENU_CONTEXTS });
+    chrome.contextMenus.create({ id: 'jt-later', parentId: 'jt', title: 'Save for later', contexts: MENU_CONTEXTS });
     chrome.contextMenus.create({ id: 'jt-sep', parentId: 'jt', type: 'separator', contexts: MENU_CONTEXTS });
     chrome.contextMenus.create({ id: 'jt-open', parentId: 'jt', title: 'Open Jobsave', contexts: MENU_CONTEXTS });
   });
   jtCloudSchedule();
   jtCloudSync();
+  scheduleReminders();
   if (details.reason === 'install' || details.reason === 'update') {
     watchOpenPages();
     afterLoad(details.reason);
@@ -61,6 +64,7 @@ function watchOpenPages() {
 
 chrome.contextMenus.onClicked.addListener(function (info, tab) {
   if (info.menuItemId === 'jt-add') addFromTab(tab, 'menu', info.frameId);
+  else if (info.menuItemId === 'jt-later') addFromTab(tab, 'menu', info.frameId, true);
   else if (info.menuItemId === 'jt-open') openApp();
 });
 
@@ -77,10 +81,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   var handlers = {
     'apply-clicked': function () { return onApplyClicked(msg.job, tab, sender.frameId, msg.late); },
     'add-anyway': function () { return addAndShow(msg.job, tab, { force: true, normalized: true }); },
-    'add-bare': function () { return addAndShow({ url: msg.url }, tab, { bare: true }); },
-    undo: function () { return undo(msg.id, tab, msg.style); },
+    'add-bare': function () { return addAndShow({ url: msg.url }, tab, { bare: true, later: msg.later }); },
+    undo: function () { return undo(msg.id, tab, msg.style, msg.back); },
     'open-app': function () { return openApp(msg.focus, null, msg.write); },
+    'report-page': function () { return reportPage(msg.url); },
     'add-active-tab': function () { return activeTab().then(function (t) { return addFromTab(t, 'popup'); }); },
+    'save-for-later': function () { return activeTab().then(function (t) { return addFromTab(t, 'popup', 0, true); }); },
+    'test-reminder': testReminder,
     'set-auto': function () { return chrome.storage.sync.set({ autoOnApply: !!msg.value }).then(status); },
     'set-sheet': function () { return setSheet(msg.id); },
     status: status,
@@ -105,9 +112,15 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
 /* -------------------------------------------------------- saving jobs */
 
+/* a job saved for later has this status, and no date applied, until you apply to it */
+var FOR_LATER = 'To apply';
+
 /**
- * Save a job to the list. Returns { status: 'added' | 'duplicate' | 'nojob', job, existing, sheet }
- * (`sheet`: the name of the sheet it went into, or is already in).
+ * Save a job to the list. Returns { status: 'added' | 'applied' | 'duplicate' | 'nojob', job, existing,
+ * back, sheet } (`sheet`: the name of the sheet it went into, or is already in). 'applied': the job was
+ * saved for later and is applied to now; `back` is what it was, for Undo.
+ *   opts.later: save it for later
+ *   opts.late: the application was sent (see onApplyClicked)
  *   opts.force: add even if the same posting is already saved
  *   opts.normalized: `raw` is already a cleaned job (e.g. from a duplicate card)
  *   opts.bare: save just the link (when the page couldn't be read)
@@ -116,30 +129,53 @@ async function saveJob(raw, opts) {
   opts = opts || {};
   if (!opts.bare && !hasJob(raw)) return { status: 'nojob', job: { link: raw && (raw.url || raw.link) || '' } };
   var s = await jtSettings();
-  var job = opts.normalized ? raw : normalizeJob_(raw, { today: localToday(), defaultStatus: s.defaultStatus });
-  /* into the sheet open on the Jobsave page (the popup chooses it too); a job counts as already
-     saved only in that sheet */
+  var today = jtLocalDay();
+  var job = opts.normalized ? raw : normalizeJob_(raw, opts.later ? { defaultStatus: FOR_LATER } : { today: today, defaultStatus: s.defaultStatus });
+  if (opts.later) job.dateApplied = '';
+  /* into the sheet open on the Jobsave page (the popup chooses it too) */
   var sheets = await jtSheets();
-  var sheet = sheets.list.find(function (x) { return x.id === sheets.active; }).name;
-  if (!opts.force) {
-    var inSheet = (await jtListJobs()).filter(function (j) { return jtSheetOf(j, sheets) === sheets.active; });
-    var existing = jtFindDuplicate(inSheet, job);
-    if (existing) {
-      /* a blank salary, or posting text, is filled in from the same posting (job ID), not from a look-alike */
-      var samePosting = !!jtKeyOf(job) && jtKeyOf(existing) === jtKeyOf(job);
-      var filled = {};
-      if (samePosting && !existing.salary && job.salary) filled.salary = job.salary;
-      if (samePosting && !existing.description && job.description) filled.description = job.description;
-      var salaryUpdated = !!filled.salary;
-      if (Object.keys(filled).length) existing = await jtUpdateJob(existing.id, filled);
-      return { status: 'duplicate', job: job, existing: existing, salaryUpdated: salaryUpdated, sheet: sheet };
+  var nameOf = function (id) { return sheets.list.find(function (x) { return x.id === id; }).name; };
+  var existing = opts.force ? null : findSaved(await jtListJobs(), job, sheets, opts.late);
+  if (existing) {
+    /* a blank salary, or posting text, is filled in from the same posting (job ID), not from a look-alike */
+    var samePosting = !!jtKeyOf(job) && jtKeyOf(existing) === jtKeyOf(job);
+    var filled = {};
+    if (samePosting && !existing.salary && job.salary) filled.salary = job.salary;
+    if (samePosting && !existing.description && job.description) filled.description = job.description;
+    var applied = opts.later ? '' : nowApplied(existing, s.defaultStatus, opts.late);
+    if (applied) {
+      filled.status = applied;
+      /* applied to today, whichever status new jobs get */
+      if (!existing.dateApplied && jtStageOf({ status: applied }) !== 'saved') filled.dateApplied = today;
     }
+    var was = existing;
+    if (Object.keys(filled).length) existing = await jtUpdateJob(existing.id, filled);
+    var sheet = nameOf(jtSheetOf(existing, sheets));
+    if (applied) return { status: 'applied', job: existing, back: { status: was.status, dateApplied: was.dateApplied, history: was.history }, sheet: sheet };
+    return { status: 'duplicate', job: job, existing: existing, salaryUpdated: !!filled.salary, sheet: sheet };
   }
   var saved = await jtAddJob(job, sheets.active);
-  return { status: 'added', job: saved, sheet: sheet };
+  return { status: 'added', job: saved, sheet: nameOf(sheets.active) };
 }
 
-/** `late`: the application was sent (see content.js), not begun: a job already saved shows nothing. */
+/** The saved job that a page's job is: a job counts as already saved only in the open sheet, or, with `anywhere`, in any. */
+function findSaved(jobs, job, sheets, anywhere) {
+  var here = jobs.filter(function (j) { return jtSheetOf(j, sheets) === sheets.active; });
+  return jtFindDuplicate(here, job) || (anywhere ? jtFindDuplicate(jobs, job) : null);
+}
+
+/**
+ * Applying to a job saved for later moves it on: the status it gets, the one new jobs start with
+ * (`usual`), or '' when it stays as it is. A job at "Applying" is being applied to already, so only
+ * sending the application (`late`) moves that one.
+ */
+function nowApplied(job, usual, late) {
+  if (!job.status || jtStageOf(job) !== 'saved' || (jtSameStatus(job.status, 'Applying') && !late)) return '';
+  if (!usual || (late && jtStageOf({ status: usual }) === 'saved')) return 'Applied';
+  return jtSameStatus(usual, FOR_LATER) || jtSameStatus(usual, job.status) ? '' : usual;
+}
+
+/** `late`: the application was sent (see content.js), not begun: a job already applied to shows nothing. */
 async function onApplyClicked(job, tab, frameId, late) {
   var s = await jtSettings();
   if (!s.autoOnApply) return { status: 'off' };
@@ -150,9 +186,10 @@ async function onApplyClicked(job, tab, frameId, late) {
     /* already saved, in any sheet; or too little on this page to tell */
     var sent = normalizeJob_(job);
     if (!jtKeyOf(sent) && !jtRoleOf(sent)) return { status: 'skipped' };
-    if (jtFindDuplicate(await jtListJobs(), sent)) return { status: 'saved-before' };
+    var saved = findSaved(await jtListJobs(), sent, await jtSheets(), true);
+    if (saved && !nowApplied(saved, s.defaultStatus, true)) return { status: 'saved-before' };
   }
-  return addAndShow(job, tab, { apply: true });
+  return addAndShow(job, tab, { apply: true, late: !!late });
 }
 
 /** The tab is still on the job site where Apply was clicked: a site it moved on to isn't read. */
@@ -162,7 +199,7 @@ async function onSameSite(tab) {
   return !!now && site(now.url) === site(tab.url);
 }
 
-async function addFromTab(tab, how, frameId) {
+async function addFromTab(tab, how, frameId, later) {
   if (!tab) return { error: 'There is no page to read.' };
   var job;
   try {
@@ -170,7 +207,7 @@ async function addFromTab(tab, how, frameId) {
   } catch (e) {
     return show(tab, { kind: 'error', text: 'Jobsave can’t read this kind of page.' }, { popup: how === 'popup' });
   }
-  return addAndShow(job || { url: tab.url }, tab, { how: how });
+  return addAndShow(job || { url: tab.url }, tab, { how: how, later: later });
 }
 
 /**
@@ -182,9 +219,10 @@ async function addAndShow(raw, tab, opts) {
   var how = { apply: !!opts.apply, style: opts.apply ? (await jtSettings()).cardStyle : 'full', popup: opts.how === 'popup' };
   try {
     var res = await saveJob(raw, opts);
-    if (res.status === 'nojob') return show(tab, { kind: 'nojob', link: res.job.link || (tab && tab.url) || '' }, how);
+    if (res.status === 'nojob') return show(tab, { kind: 'nojob', link: res.job.link || (tab && tab.url) || '', later: !!opts.later }, how);
     if (res.status === 'duplicate') return show(tab, { kind: 'duplicate', job: res.job, existing: res.existing, salaryUpdated: res.salaryUpdated, sheet: res.sheet }, how);
-    return show(tab, { kind: 'added', job: res.job, sheet: res.sheet }, how);
+    if (res.status === 'applied') return show(tab, { kind: 'applied', job: res.job, back: res.back, sheet: res.sheet }, how);
+    return show(tab, { kind: 'added', job: res.job, sheet: res.sheet, later: !!opts.later }, how);
   } catch (e) {
     return show(tab, { kind: 'error', text: e.message }, how);
   }
@@ -208,10 +246,26 @@ async function testCard() {
   return { style: style, view: view, font: await toastFont() };
 }
 
-/** Undo from a card: the answer comes in the same style as that card. */
-async function undo(id, tab, style) {
+/**
+ * Undo from a card: the job it added goes, or a job it marked as applied is as it was (`back`). The
+ * answer comes in the same style as that card.
+ */
+async function undo(id, tab, style, back) {
+  var how = { style: style === 'minimal' ? 'minimal' : 'full' };
+  if (back) {
+    var kept = await jtPutBack([Object.assign({}, back, { id: id })]);
+    return show(tab, { kind: 'undone', found: kept.length > 0, was: back.status }, how);
+  }
   var gone = await jtDeleteJobs([id]);
-  return show(tab, { kind: 'undone', found: gone.length > 0 }, { style: style === 'minimal' ? 'minimal' : 'full' });
+  return show(tab, { kind: 'undone', found: gone.length > 0 }, how);
+}
+
+/** "Report it" on the card that found no job details: the Jobsave page's feedback form, with the page's address in it. */
+async function reportPage(url) {
+  var note = {};
+  note[JT_REPORT_KEY] = String(url || '').slice(0, 1000);
+  await chrome.storage.session.set(note);
+  return openApp(null, 'feedback');
 }
 
 async function status() {
@@ -314,12 +368,58 @@ function activeTab() {
   return chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(function (tabs) { return tabs[0]; });
 }
 
-function localToday() {
-  var d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/* -------------------------------------------------------- reminders */
+
+/* looked at every hour, but shown once a day: a computer that slept through the morning is told when it wakes */
+function scheduleReminders() {
+  chrome.alarms.create(JT_REMIND_ALARM, { delayInMinutes: 1, periodInMinutes: 60 });
+}
+chrome.runtime.onStartup.addListener(scheduleReminders);
+chrome.alarms.onAlarm.addListener(function (alarm) { if (alarm.name === JT_REMIND_ALARM) remind(); });
+
+/** Say what's worth a reminder today (remind.js): a notification for each kind. */
+async function remind() {
+  var today = jtLocalDay();
+  if (new Date().getHours() < JT_REMIND_HOUR) return;
+  var last = ((await chrome.storage.local.get(JT_REMIND_KEY))[JT_REMIND_KEY] || {}).day || '';
+  if (last === today) return;
+  var note = {};
+  note[JT_REMIND_KEY] = { day: today };
+  await chrome.storage.local.set(note); /* first, so nothing is said twice */
+  /* the first time, only what comes up today, not every old application at once */
+  if (!last || last > today) last = jtAddDays(today, -1);
+  var due = jtRemindersDue(await jtListJobs(), await jtSettings(), last, today);
+  var many = function (n, one, more) { return n === 1 ? one : n + ' ' + more; };
+  if (due.today.length) reminderNote('today', due.today, many(due.today.length, 'Interview today', 'interviews today'));
+  if (due.tomorrow.length) reminderNote('tomorrow', due.tomorrow, many(due.tomorrow.length, 'Interview tomorrow', 'interviews tomorrow'));
+  if (due.followUp.length) {
+    reminderNote('follow-up', due.followUp, many(due.followUp.length,
+      'No reply in ' + jtDaysBetween(jtWaitingSince(due.followUp[0]), today) + ' days', 'applications without a reply yet'));
+  }
 }
 
-/* --------------------------------------------------------- feedback */
+/**
+ * A reminder about `jobs`: a job on each line, up to three. Its id says where a click on it leads (onNote):
+ * the job when there's just one, else what the Jobsave page lists for that kind.
+ */
+function reminderNote(kind, jobs, title) {
+  var lines = jobs.slice(0, 3).map(function (j) { return [j.title, j.company].filter(Boolean).join(' — ') || j.link || 'A saved job'; });
+  if (jobs.length > 3) lines.push('and ' + (jobs.length - 3) + ' more');
+  if (kind === 'follow-up') lines.push('Time to follow up?');
+  chrome.notifications.create(['jt-remind', kind, jobs.length === 1 ? jobs[0].id : '', Date.now()].join('|'), {
+    type: 'basic', iconUrl: 'icons/icon128.png', title: title, message: lines.join('\n'),
+    requireInteraction: kind === 'today' || kind === 'tomorrow', /* an interview stays until it's seen */
+  });
+}
+
+/** Settings > Reminders > Test: a sample one, to see whether the computer shows them. */
+async function testReminder() {
+  if (await chrome.notifications.getPermissionLevel() !== 'granted') return { blocked: true };
+  reminderNote('test', [{ id: '', title: 'Frontend Developer', company: 'Sample Company' }], 'Interview tomorrow');
+  return {};
+}
+
+/* --------------------------------------------------------- the card */
 
 /**
  * For each outcome: the card's icon, heading, buttons (left to right) and either the job
@@ -351,9 +451,13 @@ function presentFull(d) {
   var who = [j.title, j.company].filter(Boolean).join(' — ');
   switch (d.kind) {
     case 'added':
-      return { tone: 'ok', icon: 'logo', heading: 'Added to Jobsave', preview: preview(j), sheet: d.sheet || '',
+      return { tone: 'ok', icon: 'logo', heading: d.later ? 'Saved for later' : 'Added to Jobsave', preview: preview(j), sheet: d.sheet || '',
         line: who ? who + (j.title && j.company ? '' : ' · fill in the rest in Jobsave') : j.link,
         actions: [{ label: 'Undo', msg: { type: 'undo', id: j.id } }].concat(letterAction(j.id),
+          [{ label: 'Open Jobsave', msg: { type: 'open-app', focus: j.id }, primary: true }]) };
+    case 'applied':
+      return { tone: 'ok', icon: 'logo', heading: 'Marked as applied', preview: preview(j), sheet: d.sheet || '', line: who,
+        actions: [{ label: 'Undo', msg: { type: 'undo', id: j.id, back: d.back } }].concat(letterAction(j.id),
           [{ label: 'Open Jobsave', msg: { type: 'open-app', focus: j.id }, primary: true }]) };
     case 'duplicate':
       var e = d.existing || {};
@@ -364,9 +468,10 @@ function presentFull(d) {
           [{ label: 'Show it', msg: { type: 'open-app', focus: e.id }, primary: true }]) };
     case 'nojob':
       return { tone: 'warn', icon: 'info', heading: 'No job details on this page', line: 'You can save the link and fill in the details yourself.',
-        actions: [{ label: 'Open Jobsave', msg: { type: 'open-app' } }, { label: 'Save the link', msg: { type: 'add-bare', url: d.link }, primary: true }] };
+        actions: [{ label: 'Report it', msg: { type: 'report-page', url: d.link } }, { label: 'Open Jobsave', msg: { type: 'open-app' } },
+          { label: 'Save the link', msg: { type: 'add-bare', url: d.link, later: d.later }, primary: true }] };
     case 'undone':
-      return { tone: 'ok', icon: 'check', heading: d.found === false ? 'Already removed' : 'Removed from Jobsave', line: '', actions: [] };
+      return { tone: 'ok', icon: 'check', heading: d.found === false ? 'Already removed' : d.was ? 'Back to “' + d.was + '”' : 'Removed from Jobsave', line: '', actions: [] };
     default:
       return { tone: 'err', icon: 'alert', heading: 'Jobsave couldn’t save this job', line: d.text || '', actions: [] };
   }
@@ -387,7 +492,7 @@ async function show(tab, data, how) {
   how = how || {};
   var view = present(data, how.style);
   view.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); /* which card a page shows */
-  badge(tab, { added: '✓', duplicate: '=', nojob: '?', undone: '', error: '!' }[data.kind] || '!', view.tone === 'ok' ? '#2563eb' : '#b45309');
+  badge(tab, { added: '✓', applied: '✓', duplicate: '=', nojob: '?', undone: '', error: '!' }[data.kind], view.tone === 'ok' ? '#2563eb' : '#b45309');
   var result = Object.assign({ status: data.kind }, data, { heading: view.heading, line: view.line, tone: view.tone });
   if (how.style === 'hidden') return result; /* nothing on the page, and nothing follows to the next one */
   if (tab && tab.id >= 0) lastView[tab.id] = view;
@@ -468,14 +573,21 @@ function notify(title, message, askForSites) {
   chrome.notifications.create(askForSites ? 'jt-site-access-' + Date.now() : '', options);
 }
 
-/* the offer in that notification: the Jobsave page asks (Chrome grants access from a click on a page) */
-function onSiteAccessNote(id) {
-  if (String(id).indexOf('jt-site-access') !== 0) return;
+/**
+ * A click on a notification. The offer of access to all sites: the Jobsave page asks (Chrome grants
+ * access from a click on a page). A reminder: its job, or the jobs it is about.
+ */
+function onNote(id) {
+  var part = String(id).split('|');
+  var offer = part[0].indexOf('jt-site-access') === 0;
+  if (!offer && part[0] !== 'jt-remind') return;
   chrome.notifications.clear(id).catch(function () {});
-  openApp(null, 'site-access');
+  if (offer) openApp(null, 'site-access');
+  else if (part[2] || part[1] === 'test') openApp(part[2]);
+  else openApp(null, part[1] === 'follow-up' ? 'follow-up' : 'coming-up');
 }
-chrome.notifications.onButtonClicked.addListener(onSiteAccessNote);
-chrome.notifications.onClicked.addListener(onSiteAccessNote);
+chrome.notifications.onButtonClicked.addListener(onNote);
+chrome.notifications.onClicked.addListener(onNote);
 
 /* After an Apply click, by the clicked tab: where else its card goes */
 var following = {};

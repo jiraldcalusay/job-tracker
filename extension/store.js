@@ -10,7 +10,7 @@ var JT_PREFIX = 'job:';
 var JT_REOPEN_KEY = 'reopenTracker';
 /* Chrome reads these again only when the extension is reloaded (its pages are read on every visit).
    JT_FILES_KEY holds their fingerprint from the last load, so the page can tell they've changed. */
-var JT_LOADED_FILES = ['manifest.json', 'background.js', 'content.js', 'extractor.js', 'job.js', 'store.js', 'cloud-config.js', 'cloud.js', 'toast.js'];
+var JT_LOADED_FILES = ['manifest.json', 'background.js', 'content.js', 'extractor.js', 'job.js', 'store.js', 'remind.js', 'cloud-config.js', 'cloud.js', 'toast.js'];
 var JT_FILES_KEY = 'loadedFiles';
 
 /** A short fingerprint (FNV-1a) of JT_LOADED_FILES as they are on disk now. */
@@ -49,6 +49,37 @@ function jtToneOf(status) {
   return JT_TONES[String(status || '').trim().toLowerCase()] || 'gray';
 }
 
+/*
+ * Stages: where a job stands, in five steps, each with the statuses that belong to it. The board has
+ * a column for each and Stats counts them. The first is a job not applied to yet (Save for later).
+ */
+var JT_STAGES = [
+  { key: 'saved', label: 'To apply', statuses: ['To apply', 'Applying'] },
+  { key: 'applied', label: 'Applied', statuses: ['Applied', 'Waiting for response'] },
+  { key: 'interview', label: 'Interview', statuses: ['Interview scheduled', 'Interviewed'] },
+  { key: 'offer', label: 'Offer', statuses: ['Offer'] },
+  { key: 'closed', label: 'Closed', statuses: ['Rejected', 'Withdrawn'] },
+];
+/* statuses from an imported list, by the words in them; the first that fits */
+var JT_STAGE_WORDS = [
+  ['closed', /reject|declin|withdr|unsuccessful|not selected|not hired|no offer|no response|no reply|ghost|closed|cancel|expired|failed/],
+  ['offer', /offer|hired|accepted/],
+  ['interview', /interview|screening|assessment|exam|\btest/],
+  ['saved', /to apply|applying|wish|saved?\b|interested|bookmark|draft|later/],
+];
+
+/** The stage a status belongs to (its key); a job without a status goes by whether it has a date applied. */
+function jtStageOf(job) {
+  var s = String(job.status || '').trim().toLowerCase();
+  if (!s) return job.dateApplied ? 'applied' : 'saved';
+  var usual = JT_STAGES.find(function (stage) {
+    return stage.statuses.some(function (x) { return x.toLowerCase() === s; });
+  });
+  if (usual) return usual.key;
+  var like = JT_STAGE_WORDS.find(function (x) { return x[1].test(s); });
+  return like ? like[0] : 'applied';
+}
+
 /** The color of a company's initials badge, from its name; never a green, as the theme is blue. */
 function jtHueOf(name) {
   var n = 0;
@@ -61,7 +92,10 @@ function jtHueOf(name) {
 var JT_SETTINGS = { autoOnApply: true, defaultStatus: 'Waiting for response',
   theme: 'system', /* Settings > Theme: see theme.js */
   cardStyle: 'full', /* the card after Apply: 'full' (title and company), 'minimal' (one line) or 'hidden' */
-  cardMode: 'system' /* the card's look: 'system' (like the computer), 'light' or 'dark' */ };
+  cardMode: 'system', /* the card's look: 'system' (like the computer), 'light' or 'dark' */
+  /* Settings > Reminders (remind.js): notifications about interviews and unanswered applications, and
+     how many days without a reply count as unanswered */
+  remindInterviews: true, remindFollowUps: true, followUpDays: 14 };
 
 /*
  * Showing the card on any site (company career sites an application moves on to) needs access to
@@ -71,6 +105,10 @@ var JT_SETTINGS = { autoOnApply: true, defaultStatus: 'Waiting for response',
  */
 var JT_ALL_SITES = ['*://*/*'];
 var JT_SITE_ASK_KEY = 'siteAccessAsk';
+
+/* chrome.storage.session: the address of the page "Report it" was clicked for (the card that found no
+   job details), until the Jobsave page puts it in the feedback form (feedback.js) */
+var JT_REPORT_KEY = 'reportPage';
 
 function jtHasAllSites() {
   return chrome.permissions.contains({ origins: JT_ALL_SITES }).catch(function () { return false; });
@@ -136,15 +174,17 @@ function jtShape(fields) {
   if (description) job.description = description;
   var writing = jtWritingOf(fields.writing);
   if (writing) job.writing = writing;
+  var history = jtHistoryOf(fields.history);
+  if (history) job.history = history;
   return job;
 }
 
 /*
- * Two details a job has only when there is something in them, so jobs saved before need no
+ * Three details a job has only when there is something in them, so jobs saved before need no
  * migration: `description`, the posting's text (saved on Apply since 1.20.0, or pasted in Job
- * details), and `writing`, what was written for it (Job details > Cover letter and the rest):
- * { letter, prep, followUp, thankYou: { text, at }, answers: [{ q, a, at }] }. Both are capped so
- * a job stays well under the account's 100 kB a job (supabase/schema.sql).
+ * details), `writing`, what was written for it (Job details > Cover letter and the rest):
+ * { letter, prep, followUp, thankYou: { text, at }, answers: [{ q, a, at }] }, and `history`
+ * (below). They are capped so a job stays well under the account's 100 kB a job (supabase/schema.sql).
  */
 var JT_DESCRIPTION_MAX = 12000;
 var JT_WRITING = {
@@ -174,6 +214,62 @@ function jtWritingOf(value) {
   }).filter(function (x) { return x && x.a; }).slice(0, JT_ANSWERS_MAX);
   if (answers.length) out.answers = answers;
   return Object.keys(out).length ? out : null;
+}
+
+/*
+ * `history` (since 1.21.0): when a job's status changed and when its application was followed up,
+ * oldest first: [{ status, at } or { followUp: true, at }]. The first status is the one the job was
+ * saved with, so a job whose status never changed has none. Job details shows it, and Stats counts
+ * with it.
+ */
+var JT_HISTORY_MAX = 40;
+/* a status changed again this soon, or this soon after saving the job, was a slip: only the later one is kept */
+var JT_SLIP_MS = 5 * 60000;
+
+/** `history` as it's kept, or null when there's nothing in it. */
+function jtHistoryOf(value) {
+  var list = (Array.isArray(value) ? value : []).map(function (x) {
+    if (!x || isNaN(Date.parse(x.at))) return null;
+    var at = new Date(x.at).toISOString();
+    if (x.followUp === true) return { followUp: true, at: at };
+    return typeof x.status === 'string' ? { status: x.status.trim().slice(0, 100), at: at } : null;
+  }).filter(Boolean);
+  if (list.length > JT_HISTORY_MAX) list = [list[0]].concat(list.slice(1 - JT_HISTORY_MAX));
+  return list.length ? list : null;
+}
+
+function jtSameStatus(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+}
+
+/** Note in a job's history that its status, `from` until now, changed at `at` (ISO time). */
+function jtNoteStatus(job, from, at) {
+  if (jtSameStatus(from, job.status)) return;
+  var list = jtHistoryOf(job.history) || [];
+  var statuses = function () { return list.filter(function (x) { return !x.followUp; }); };
+  if (!statuses().length) list.unshift({ status: String(from || ''), at: job.createdAt || at }); /* the one it was saved with */
+  var last = statuses().pop();
+  if (Date.parse(at) - Date.parse(last.at) < JT_SLIP_MS) {
+    if (statuses().length === 1) last.status = job.status;
+    else list.splice(list.indexOf(last), 1);
+    last = statuses().pop();
+  }
+  if (!jtSameStatus(last.status, job.status)) list.push({ status: job.status, at: at });
+  /* back to the status it was saved with, and nothing else happened: no history again */
+  if (list.length === 1 && !list[0].followUp) delete job.history;
+  else job.history = jtHistoryOf(list);
+}
+
+/**
+ * What changes with a job's status: the status, and for a job saved for later that is now applied to,
+ * the day (`today`) as its date applied, unless it has one. (Rejected, or an interview, comes some time
+ * after applying, and withdrawn may be without: those don't say when.)
+ */
+function jtStatusPatch(job, status, today) {
+  var patch = { status: status };
+  var sent = !!String(status || '').trim() && jtStageOf({ status: status }) === 'applied';
+  if (sent && jtStageOf(job) === 'saved' && !job.dateApplied) patch.dateApplied = today;
+  return patch;
 }
 
 /**
@@ -319,49 +415,139 @@ async function jtCopySheet(id, name) {
   return { sheet: sheet, jobs: made.jobs };
 }
 
-/** Move jobs to another sheet; returns them, moved. */
-async function jtMoveJobs(ids, sheet) {
-  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
-  var now = new Date().toISOString();
-  Object.keys(found).forEach(function (k) {
-    found[k].sheet = sheet;
-    found[k].updatedAt = now; /* so an account copy takes the change */
-  });
-  if (Object.keys(found).length) await chrome.storage.local.set(found);
-  return Object.keys(found).map(function (k) { return found[k]; });
+/*
+ * Changing a saved job is reading it, changing it and writing it back whole, so on a page changes take
+ * turns: of two at once (boxes in Job details saving as they close) each would undo the other's.
+ */
+var jtTurn = Promise.resolve();
+function jtInTurn(change) {
+  var mine = jtTurn.then(change);
+  jtTurn = mine.catch(function () {});
+  return mine;
 }
 
-async function jtUpdateJob(id, patch) {
-  var job = await jtGetJob(id);
-  if (!job) throw new Error('That job was deleted.');
-  Object.keys(patch).forEach(function (k) {
-    /* the details a job has only when there's something in them (see jtShape) */
-    var v = k === 'writing' ? jtWritingOf(patch[k]) : k === 'description' ? jtDescriptionOf(patch[k]) : null;
-    if (k === 'writing' || k === 'description') {
-      if (v) job[k] = v;
-      else delete job[k];
-      return;
-    }
-    job[k] = String(patch[k] == null ? '' : patch[k]).trim();
+function jtUpdateJob(id, patch) {
+  return jtInTurn(async function () {
+    var job = await jtGetJob(id);
+    if (!job) throw new Error('That job was deleted.');
+    var from = job.status;
+    Object.keys(patch).forEach(function (k) {
+      /* the details a job has only when there's something in them (see jtShape) */
+      var v = k === 'writing' ? jtWritingOf(patch[k]) : k === 'description' ? jtDescriptionOf(patch[k]) : null;
+      if (k === 'writing' || k === 'description') {
+        if (v) job[k] = v;
+        else delete job[k];
+        return;
+      }
+      job[k] = String(patch[k] == null ? '' : patch[k]).trim();
+    });
+    job.key = jtKeyOf(job);
+    job.updatedAt = new Date().toISOString();
+    jtNoteStatus(job, from, job.updatedAt);
+    var entry = {};
+    entry[JT_PREFIX + id] = job;
+    await chrome.storage.local.set(entry);
+    return job;
   });
-  job.key = jtKeyOf(job);
-  job.updatedAt = new Date().toISOString();
-  var entry = {};
-  entry[JT_PREFIX + id] = job;
-  await chrome.storage.local.set(entry);
-  return job;
+}
+
+/**
+ * Change several jobs at once: `change(job, now)` changes each one, or returns false to leave it as it
+ * was. The time goes in `updatedAt`, so an account copy takes the change. Returns the changed ones as
+ * they were and as they are: { before, after }.
+ */
+function jtChangeJobs(ids, change) {
+  return jtInTurn(async function () {
+    var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
+    var now = new Date().toISOString();
+    var entries = {};
+    var done = { before: [], after: [] };
+    Object.keys(found).forEach(function (k) {
+      var was = JSON.parse(JSON.stringify(found[k]));
+      if (change(found[k], now) === false) return;
+      found[k].updatedAt = now;
+      entries[k] = found[k];
+      done.before.push(was);
+      done.after.push(found[k]);
+    });
+    if (done.after.length) await chrome.storage.local.set(entries);
+    return done;
+  });
+}
+
+/** Give jobs a status (the selection bar, the board); see jtStatusPatch. Returns those it changed, as they were (for jtPutBack). */
+async function jtSetStatus(ids, status, today) {
+  return (await jtChangeJobs(ids, function (job, now) {
+    if (jtSameStatus(job.status, status)) return false;
+    var from = job.status;
+    Object.assign(job, jtStatusPatch(job, status, today));
+    jtNoteStatus(job, from, now);
+  })).before;
+}
+
+/** Note that the jobs' applications were followed up just now: the wait for a reply starts again. Returns them as they were. */
+async function jtFollowedUp(ids) {
+  return (await jtChangeJobs(ids, function (job, now) {
+    job.history = jtHistoryOf((jtHistoryOf(job.history) || []).concat({ followUp: true, at: now }));
+  })).before;
+}
+
+/**
+ * Undo a change of status or a follow-up: those details as they were (`before`, whole jobs, or just
+ * { id, status, dateApplied, history }), and anything changed since kept.
+ */
+async function jtPutBack(before) {
+  return (await jtChangeJobs(before.map(function (j) { return j.id; }), function (job) {
+    var was = before.find(function (j) { return j.id === job.id; });
+    job.status = was.status;
+    job.dateApplied = was.dateApplied;
+    if (was.history) job.history = was.history;
+    else delete job.history;
+  })).after;
+}
+
+/**
+ * Can a line of a job's history be taken out: a follow-up, or a status that is neither the one it was
+ * saved with nor the one it has now? Stats counts with the history, so a status chosen by mistake and
+ * changed only later would count for good.
+ */
+function jtCanDrop(history, line) {
+  if (line.followUp) return true;
+  var statuses = history.filter(function (x) { return !x.followUp; });
+  return statuses.indexOf(line) > 0 && line !== statuses[statuses.length - 1];
+}
+
+/** Take a line out of a job's history (see jtCanDrop). Returns the job as it was, for jtPutBack, or null. */
+async function jtDropHistory(id, line) {
+  return (await jtChangeJobs([id], function (job) {
+    var list = jtHistoryOf(job.history) || [];
+    var found = list.find(function (x) { return x.at === line.at && x.followUp === line.followUp && x.status === line.status; });
+    if (!found || !jtCanDrop(list, found)) return false;
+    var last = null;
+    list = list.filter(function (x) {
+      if (x === found) return false;
+      if (x.followUp) return true;
+      /* the same status before and after it: it never changed */
+      var same = last !== null && jtSameStatus(x.status, last);
+      last = x.status;
+      return !same;
+    });
+    if (list.length === 1 && !list[0].followUp) delete job.history;
+    else job.history = list;
+  })).before[0] || null;
+}
+
+/** Move jobs to another sheet; returns them, moved. */
+async function jtMoveJobs(ids, sheet) {
+  return (await jtChangeJobs(ids, function (job) { job.sheet = sheet; })).after;
 }
 
 /** Mark jobs as favorites, or not: a favorite has `favorite: true`, other jobs have no such field. */
 async function jtSetFavorite(ids, on) {
-  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
-  var now = new Date().toISOString();
-  Object.keys(found).forEach(function (k) {
-    if (on) found[k].favorite = true;
-    else delete found[k].favorite;
-    found[k].updatedAt = now;
-  });
-  if (Object.keys(found).length) await chrome.storage.local.set(found);
+  return (await jtChangeJobs(ids, function (job) {
+    if (on) job.favorite = true;
+    else delete job.favorite;
+  })).after;
 }
 
 /**
@@ -370,28 +556,27 @@ async function jtSetFavorite(ids, on) {
  * The Jobsave page lists them under the filter's Trash; they're kept until deleted forever.
  */
 async function jtSetTrashed(ids, on) {
-  var found = await chrome.storage.local.get(ids.map(function (id) { return JT_PREFIX + id; }));
-  var now = new Date().toISOString();
-  Object.keys(found).forEach(function (k) {
-    if (on) found[k].trashedAt = now;
-    else delete found[k].trashedAt;
-    found[k].updatedAt = now; /* so an account copy takes the change */
-  });
-  if (Object.keys(found).length) await chrome.storage.local.set(found);
-  return Object.keys(found).map(function (k) { return found[k]; });
+  return (await jtChangeJobs(ids, function (job, now) {
+    if (on) job.trashedAt = now;
+    else delete job.trashedAt;
+  })).after;
 }
 
 /** Delete jobs for good (Delete forever, or undoing an add); returns them so they can be put back (Undo). */
-async function jtDeleteJobs(ids) {
-  var keys = ids.map(function (id) { return JT_PREFIX + id; });
-  var found = await chrome.storage.local.get(keys);
-  await chrome.storage.local.remove(keys);
-  return keys.map(function (k) { return found[k]; }).filter(Boolean);
+function jtDeleteJobs(ids) {
+  return jtInTurn(async function () {
+    var keys = ids.map(function (id) { return JT_PREFIX + id; });
+    var found = await chrome.storage.local.get(keys);
+    await chrome.storage.local.remove(keys);
+    return keys.map(function (k) { return found[k]; }).filter(Boolean);
+  });
 }
 
+/** Put deleted jobs back as they were, but with this as their latest change: the account's note that they were deleted is older then. */
 async function jtRestoreJobs(jobs) {
   var entries = {};
-  jobs.forEach(function (job) { entries[JT_PREFIX + job.id] = job; });
+  var now = new Date().toISOString();
+  jobs.forEach(function (job) { entries[JT_PREFIX + job.id] = Object.assign({}, job, { updatedAt: now }); });
   await chrome.storage.local.set(entries);
 }
 
