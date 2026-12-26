@@ -3,15 +3,17 @@
  * The card in the corner of the page, in the Jobsave page's style (same colors,
  * buttons and company badge). Runs inside the page (injected), so it
  * must be self-contained. Shadow DOM keeps the site's styles out of it; it is
- * closed, so the site's scripts can't read it or click its buttons.
+ * closed, so the site's scripts can't read it or click its buttons. It stays in
+ * front of what the page opens over it, such as LinkedIn's Easy Apply form.
  */
 function jobTrackerToast(view, fontData, once, parent) {
   /* a page that already showed this card (a step of a one-page form) keeps it as it is, even closed */
   if (once && window.jobTrackerCardId === view.id) return false;
   window.jobTrackerCardId = view.id;
   var ID = 'job-tracker-extension-toast';
+  if (window.jobTrackerCardEnd) window.jobTrackerCardEnd(); /* the card before this one, wherever it went */
   var old = document.getElementById(ID);
-  if (old) old.remove();
+  if (old) { old.id = ''; old.remove(); } /* one from before Jobsave was reloaded: nameless, it won't come back */
   /* add Geist from the bytes (nothing is fetched, so a site's security policy can't block it),
      under our own name so it never mixes with a font of the site's */
   if (fontData && window.FontFace && document.fonts && !window.jobTrackerFontAdded) {
@@ -27,12 +29,12 @@ function jobTrackerToast(view, fontData, once, parent) {
   }
   var host = document.createElement('div');
   host.id = ID;
-  host.style.cssText = 'all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;';
+  host.style.cssText = 'all:initial;position:fixed;right:20px;bottom:20px;z-index:2147483647;pointer-events:auto!important;';
   var root = host.attachShadow({ mode: 'closed' });
   var style = document.createElement('style');
   var FONT = '"JobTrackerGeist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   style.textContent = [
-    ':host{all:initial}',
+    ':host{all:initial}:host::backdrop{display:none!important}', /* a site can color every backdrop: not one more over its form */
     '*{box-sizing:border-box;margin:0;padding:0}',
     '.card{width:360px;max-width:calc(100vw - 40px);padding:14px;border-radius:14px;background:#fff;color:#171717;border:1px solid #ebebeb;',
     'box-shadow:0 2px 6px rgba(0,0,0,.05),0 16px 40px rgba(0,0,0,.14);font:13.5px/1.45 ' + FONT + ';text-align:left;',
@@ -64,6 +66,12 @@ function jobTrackerToast(view, fontData, once, parent) {
     '.mini .mark.logo{width:22px;height:22px;border-radius:6px}.mini .mark.logo svg{width:22px;height:22px}',
     '.mini .btn{height:28px;padding:0 10px;font-size:13px;margin-left:4px}.mini .close{margin:0}',
     '.mini .text{margin:6px 2px 2px}',
+    /* narrow, to fit beside a form: everything but the job's details */
+    '.card.slim{width:200px;padding:10px;border-radius:12px}.slim .job{display:none}',
+    '.slim .head{gap:7px}.slim .heading{font-size:13px;line-height:1.35}.slim .close{width:24px;height:24px;margin:0 -3px 0 0}',
+    '.slim .mark,.slim .mark.logo{width:22px;height:22px;border-radius:6px}.slim .mark.logo svg{width:22px;height:22px}',
+    '.slim .actions{gap:6px;margin-top:10px}.slim .btn{flex:1 1 auto;height:30px;padding:0 8px;font-size:13px}',
+    '.slim.mini .head{flex-wrap:wrap}.slim.mini .btn{flex-basis:100%;order:1;margin:0}',
   ].join('');
   var DARK = [
     '.card{background:#111;color:#ededed;border-color:#242424;box-shadow:0 16px 40px rgba(0,0,0,.6)}',
@@ -125,7 +133,7 @@ function jobTrackerToast(view, fontData, once, parent) {
       try {
         chrome.runtime.sendMessage(a.msg);
         /* opening the list leaves nothing to show here; the others get a new card */
-        if (a.msg.type === 'open-app') host.remove();
+        if (a.msg.type === 'open-app') end();
       } catch (e) { b.textContent = 'Reload the page and try again'; }
     });
     buttons.push(b);
@@ -136,7 +144,7 @@ function jobTrackerToast(view, fontData, once, parent) {
   close.type = 'button';
   close.setAttribute('aria-label', 'Close');
   close.appendChild(icon('close', '2'));
-  close.addEventListener('click', function () { host.remove(); });
+  close.addEventListener('click', function () { end(); });
   head.appendChild(close);
   card.appendChild(head);
 
@@ -167,9 +175,123 @@ function jobTrackerToast(view, fontData, once, parent) {
   (parent || document.body || document.documentElement).appendChild(host);
 
   var timer = null;
-  var arm = function () { clearTimeout(timer); timer = setTimeout(function () { host.remove(); }, view.tone === 'err' ? 15000 : mini ? 5000 : 8000); };
-  card.addEventListener('mouseenter', function () { clearTimeout(timer); });
+  var watch = null;
+  var end = window.jobTrackerCardEnd = function () { clearTimeout(timer); clearInterval(watch); host.remove(); };
+  var arm = function () { clearTimeout(timer); timer = setTimeout(end, view.tone === 'err' ? 15000 : mini ? 5000 : 8000); };
+  card.addEventListener('mouseenter', function () { clearTimeout(timer); timer = null; });
   card.addEventListener('mouseleave', arm);
   arm();
+  /* the site doesn't hear of clicks and keys on the card: a click outside its form can close it */
+  ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend', 'keydown', 'keyup', 'focusin', 'focusout'].forEach(function (type) {
+    host.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+  });
+
+  /* ---- In front of what the page opens, before the card or after it: LinkedIn's Easy Apply form.
+     A modal <dialog> is above every z-index, and turns off everything outside it. So a card that is
+     covered moves into the dialog and is shown as a popover, above it. And where the card would then
+     hide the form's buttons or boxes, it gets narrow, or takes another corner. */
+  var CONTROL = 'button,input,select,textarea,label,iframe,[role="button"],[role="combobox"],[role="option"],[role="radio"],[role="checkbox"],[contenteditable="true"]';
+  var MODAL = 'dialog:modal,[aria-modal="true"]';
+  var FORM = 'dialog,[role="dialog"],[role="alertdialog"],[popover],' + MODAL;
+  var CORNERS = ['right bottom', 'right bottom', 'left bottom', 'left top', 'right top']; /* narrow from the second on */
+  var POINTS = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]]; /* its middle and near its corners */
+  var corner = 0;
+  var settled = 0;
+  var lifts = 0;
+
+  /* what shows at a point of the window, looking into shadow roots; with `under`, what the card
+     lies on there, looking into the site's own frames too */
+  var hit = function (x, y, under) {
+    var el = null;
+    var tree = document;
+    for (var depth = 0; tree && depth < 40; depth++) {
+      var found = under ? tree.elementsFromPoint(x, y).filter(function (n) { return n !== host; })[0] : tree.elementFromPoint(x, y);
+      if (!found || found === el) break;
+      el = found;
+      if (el === host) break;
+      if (el.localName === 'iframe') {
+        tree = under ? el.contentDocument : null; /* none for another site's */
+        var f = el.getBoundingClientRect();
+        x -= f.left + el.clientLeft;
+        y -= f.top + el.clientTop;
+      } else {
+        try { tree = chrome.dom.openOrClosedShadowRoot(el); } catch (e) { tree = el.shadowRoot; }
+      }
+    }
+    return el;
+  };
+  /* the nearest `css` around an element, out of shadow roots and frames too */
+  var around = function (el, css) {
+    while (el) {
+      var found = el.closest(css);
+      if (found) return found;
+      var top = el.getRootNode();
+      el = top.host || (top !== document && top.defaultView && top.defaultView.frameElement);
+    }
+    return null;
+  };
+  var at = function (box, p, under) { return hit(box.left + box.width * p[0], box.top + box.height * p[1], under); };
+
+  /* how much of a form's buttons and boxes the card hides where it is: 0 beside a form, or without one.
+     A form is modal, or over the middle of the window: a chat or a cookie notice in the corner isn't one */
+  var hides = function () {
+    var box = card.getBoundingClientRect();
+    if (!around(hit(innerWidth / 2, innerHeight / 2, true), FORM) &&
+      !POINTS.some(function (p) { return around(at(box, p, true), MODAL); })) return 0;
+    var n = 0;
+    var cols = Math.ceil((box.width + 16) / 24); /* a point every 24px, from 8px around it */
+    var rows = Math.ceil((box.height + 16) / 24);
+    for (var i = 0; i <= cols; i++) {
+      for (var j = 0; j <= rows; j++) {
+        var control = around(hit(box.left - 8 + (box.width + 16) * i / cols, box.top - 8 + (box.height + 16) * j / rows, true), CONTROL);
+        if (control && around(control, FORM)) n++;
+      }
+    }
+    return n;
+  };
+  var put = function (i) {
+    corner = i;
+    card.classList.toggle('slim', i > 0);
+    ['left', 'right', 'top', 'bottom'].forEach(function (side) { host.style[side] = CORNERS[i].indexOf(side) < 0 ? 'auto' : '20px'; });
+  };
+  var makeRoom = function () {
+    if (card.matches(':hover') || root.activeElement) return; /* not from under the pointer or the keyboard */
+    var least = hides();
+    if (least <= settled) { settled = least; return; }
+    var best = corner;
+    for (var i = corner + 1; least && i < CORNERS.length; i++) {
+      put(i);
+      var n = hides();
+      if (n < least) { least = n; best = i; }
+    }
+    put(best);
+    settled = least; /* as good as it gets, until it hides more */
+  };
+
+  var inFront = function () {
+    if (host.id !== ID) return end();
+    if (!timer && !card.matches(':hover')) arm(); /* moved away from under the pointer */
+    var page = document.body || document.documentElement;
+    /* its dialog closed, or was thrown away with the card in it. 20 times at most: a page that insists wins */
+    if (!host.getClientRects().length && lifts < 20) { lifts++; host.removeAttribute('popover'); page.appendChild(host); }
+    var over = null;
+    var box = card.getBoundingClientRect();
+    POINTS.some(function (p) { var el = at(box, p); return (over = el === host ? null : el); });
+    if (over && lifts < 20) {
+      lifts++;
+      var modals = document.querySelectorAll('dialog:modal');
+      host.removeAttribute('inert'); /* pages turn off what's beside their form */
+      host.removeAttribute('aria-hidden');
+      (around(over, 'dialog:modal') || modals[modals.length - 1] || page).appendChild(host);
+      try { host.popover = 'manual'; host.showPopover(); } catch (e) { /* it's as far up as it can be */ }
+    }
+    makeRoom();
+  };
+  /* whatever a page is like, the card has been drawn: this can only leave it where it is */
+  var check = function () { try { inFront(); } catch (e) { clearInterval(watch); } };
+  if (!parent && document.elementFromPoint) {
+    watch = setInterval(function () { card.style.animation = 'none'; check(); }, 200); /* moving it would play its entrance again */
+    check();
+  }
   return location.protocol === 'about:' ? 'blank' : true;
 }

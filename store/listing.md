@@ -6,10 +6,10 @@ Redraw the pictures with `node design/store/render.mjs` after the extension's lo
 
 ## Uploading a new version
 
-For 1.20.2, which saves jobs properly on every site it lists (many career pages, Kalibrr and LinkedIn's newer pages were read wrong or not at all). It has everything in 1.20.1 too, which asks for a rating once someone has saved about ten jobs:
+For 1.20.3, which saves jobs properly on every site it lists (many career pages, Kalibrr and LinkedIn's newer pages were read wrong or not at all). It also keeps its card in front of an application form that opens over the page, such as LinkedIn's Easy Apply, and has everything in 1.20.1, which asks for a rating once someone has saved about ten jobs:
 
-1. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.20.2.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
-2. **Put the new privacy policy online first** (dated December 25, 2026): push `docs/` to `main`. It says that a career page's **Submit application** button counts as applying, which is new in this version.
+1. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.20.3.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
+2. **Put the new privacy policy online first** (dated December 25, 2026): push `docs/` to `main`. It says two things that are new in this version: a career page's **Submit application** button counts as applying, and the card checks where a form's buttons are, so as not to cover them.
 3. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
 4. **Paste two texts again**, which now say the same: the **Host permissions** justification (Privacy practices tab) and the description (Store listing tab; only its "Private by default" lines changed). The other answers still hold: nothing new is kept or sent.
 5. **Submit for review.** People keep the version they have until the new one is approved; then Chrome updates it by itself, and their lists stay. The two new addresses, `au.seek.com` and `nz.seek.com` (where SEEK moved), don't ask anyone for permission again: Chrome counts them with the SEEK addresses Jobsave already has.
@@ -162,7 +162,7 @@ A job search can mean hundreds of saved jobs, each with its posting's text (up t
 ```text
 Jobsave's content script runs on the job sites listed in the manifest (JobStreet, JobsDB, SEEK, Indeed, LinkedIn, Glassdoor, Kalibrr, OnlineJobs.ph, Bossjob, and Greenhouse, Lever, Workday, SmartRecruiters, Workable and Ashby career pages) to notice when the user clicks an Apply button or, on the career pages, the button that sends the application ("Submit application"). Only then does it read that job's details from the page and save them to the user's list.
 
-Access to all sites (*://*/*) is optional and requested at run time, only after the user agrees from a notification or in Settings. Many applications continue on a company's own site after Apply; with this access Jobsave draws its confirmation card there. It does not read those pages. The user can turn it off in Settings.
+Access to all sites (*://*/*) is optional and requested at run time, only after the user agrees from a notification or in Settings. Many applications continue on a company's own site after Apply; with this access Jobsave draws its confirmation card there. It does not read those pages; to keep the card from covering a form's buttons, it only checks where they are. The user can turn it off in Settings.
 ```
 
 ### Remote code
