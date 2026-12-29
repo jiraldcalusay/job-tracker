@@ -9,7 +9,7 @@ Redraw the pictures with `node design/store/render.mjs` after the extension's lo
 For 1.21.0. New in it: the board and Stats, reminders and follow-ups, Save for later, each job's history, Ctrl+Z, backups and the Feedback form. It also has everything in 1.20.1 to 1.20.3, which were never uploaded: jobs saved properly on every site Jobsave lists, its card in front of an application form that opens over the page, and asking for a rating once someone has saved about ten jobs.
 
 1. **Set up feedback by email** (README, "Feedback by email") and send yourself a message. This can also wait: until then the form offers to write an email instead.
-2. **Put the new privacy policy online first** (dated December 26, 2026): push `docs/` to `main`. It says what this version adds: what a feedback message sends and how long it's kept, the link to Google Calendar and each job's history; and from the versions before, that a career page's **Submit application** button counts as applying, and that the card checks where a form's buttons are.
+2. **Put the new privacy policy online first** (dated December 29, 2026): push `docs/` to `main`. It says what this version adds: what a feedback message sends and how long it's kept, the link to Google Calendar, each job's history and how tips are paid; and from the versions before, that a career page's **Submit application** button counts as applying, and that the card checks where a form's buttons are.
 3. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.21.0.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
 4. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
 5. **On the Store listing tab,** paste the description again and replace the five screenshots.
@@ -113,7 +113,7 @@ No promo video.
 
 - **Official URL:** None. It needs a site verified in Google Search Console; worth doing once Jobsave has its own domain.
 - **Homepage URL:** `https://jiraldcalusay.github.io/job-tracker/`
-- **Support URL:** `https://jiraldcalusay.github.io/job-tracker/#faq`, whose last question says how to write to you. (It was the GitHub issues page, which is public and needs a GitHub account.)
+- **Support URL:** `https://jiraldcalusay.github.io/job-tracker/#faq`, which says beside the questions how to write to you. (It was the GitHub issues page, which is public and needs a GitHub account.)
 - **Mature content:** No.
 
 ## Privacy practices tab
@@ -211,7 +211,7 @@ It's `docs/privacy.html`, and it holds the Limited Use statement the store asks 
 
 ## Distribution tab
 
-- **Payments:** Free; no in-app purchases.
+- **Payments:** Free; no in-app purchases. **Leave a tip** changes nothing here: it opens the website's tip page, which leads to Ko-fi. Nothing is sold, and no feature depends on it.
 - **Visibility:** Public. (Unlisted, if you want to try the store version yourself first: only people with the link can install it.)
 - **Regions:** All regions.
 

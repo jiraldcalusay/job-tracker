@@ -3,13 +3,19 @@
   'use strict';
 
   /* Dates in the pictures count from today, so the job just applied to says today's date.
-     Without this script they show the dates written in the page. */
+     Without this script they show the dates written in the page.
+     data-days: that many days from today; data-short leaves out this year, as the board does.
+     data-week: the Sunday of the week that many weeks from this one, as Stats names them. */
   var format = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  var brief = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
   var now = new Date();
   var two = function (n) { return (n < 10 ? '0' : '') + n; };
-  document.querySelectorAll('time[data-days]').forEach(function (t) {
-    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Number(t.getAttribute('data-days')));
-    t.textContent = format.format(d);
+  document.querySelectorAll('time[data-days], time[data-week]').forEach(function (t) {
+    var week = t.getAttribute('data-week');
+    var days = week === null ? Number(t.getAttribute('data-days')) : 7 * Number(week) - now.getDay();
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    var short = week !== null || (t.hasAttribute('data-short') && d.getFullYear() === now.getFullYear());
+    t.textContent = (short ? brief : format).format(d);
     t.setAttribute('datetime', d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()));
   });
 

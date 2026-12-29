@@ -51,7 +51,7 @@ The salary comes from the site's salary field. When there isn't one, a labelled 
 - **How to add jobs** (top bar, next to Settings) explains every way to save a job.
 - **Settings > Theme**: **System** (the default) follows your computer's light or dark setting, or choose **Light** or **Dark** to keep one. The toolbar button's window follows it too; the card on job sites stays as it is. The font is [Geist](https://vercel.com/font) (SIL Open Font License, bundled in `extension/fonts`).
 - **Website** (top bar, left of **How to add jobs**) opens Jobsave’s website in a new tab. In a narrow window it shows only its globe icon.
-- **Settings > About**: the version, the website, the privacy policy and, once filled in (`extension/links.js`), **Leave a tip**. With a tip page set, **Leave a tip** is also in the top bar (only its heart in a narrow window).
+- **Settings > About**: the version, **Leave a tip** (see [Tips](#tips)), the website and the privacy policy. **Leave a tip** is in the top bar too (only its heart in a narrow window).
 - Jobs you save from other tabs appear right away.
 - **Feedback** (top bar, also in **Settings > About**) sends a problem or an idea to Jobsave's inbox, with your email address if you'd like a reply. Below the message it shows the details that go along (versions, language, window size), which you can leave out; your jobs, resume and account are never sent. When it can't be sent, the form keeps your text and offers to open it as an email.
 
@@ -156,6 +156,28 @@ What people send with **Feedback** goes to a function in the same Supabase proje
 
 On Supabase's free plan, a project that is hardly used for a week can be [paused](https://supabase.com/kb/faqs/platform/free-project-pausing): signing in, the account and Feedback stop until you click **Resume project** in the dashboard. Supabase sends an email before it does that.
 
+## Tips
+
+**Leave a tip** opens the website's tip page, `docs/tip.html`, whose button leads to Jobsave's page on Ko-fi, [ko-fi.com/jobsave](https://ko-fi.com/jobsave). The money goes to Jobsave's PayPal Business account. The link is in Jobsave (`tip` in `extension/links.js`) and in the website's footers.
+
+How the Ko-fi page was made:
+
+1. **[Open a PayPal Business account](https://www.paypal.com/ph/business/open-business-account) for Jobsave,** with `jobsave.app@gmail.com`, and Jobsave as the business name. It's free, and PayPal says individuals can leave out the business registration number. A personal account, which can stay as it is beside it, would work too, but [people who tip would see your legal name and email](https://help.ko-fi.com/hc/en-us/articles/115004001294-What-personal-information-is-shared-on-Ko-fi-as-a-creator).
+2. **Check two things in PayPal's Account Settings.** Under **Payment preferences**, click **Update** beside **Block payments**: **Accept all payments and convert all to PHP** should be chosen, since tips come in US dollars. Under **Website payments**, click **Update** beside **Website preferences** and turn on **PayPal Account Optional**, so people can pay by card without a PayPal account.
+3. **Sign up at [ko-fi.com](https://ko-fi.com)** with the same email address, and name the page Jobsave. Under **Settings > Payment**, connect PayPal, and choose US dollars (Ko-fi's help pages don't list pesos).
+4. **Turn off Ko-fi's 5%:** in **Settings > Payment**, under **Advanced**, open **Details** on the Ko-fi Standard card and choose **Prefer 0% on tips**. PayPal's own fee stays: about 3.4% + ₱15 for a tip from the Philippines, and 4.4% and a fixed fee from abroad.
+
+How the tip page was opened (to close it again, undo these steps):
+
+1. **In `docs/tip.html`,** give the Ko-fi button the page's address and take its `data-todo` off. Take `hidden` off its box and off the small print under the boxes, and delete the line "Tips aren't open yet".
+2. **In every page's footer,** take `data-todo="TIPS"` off **Leave a tip**. The stylesheet hides the link until then.
+3. **Push `docs/` to `main`,** and ask a friend to leave a small tip, to see that it arrives and what their receipt says. If it's on hold, PayPal's Activity page says why.
+4. **In `extension/links.js`,** make `tip` the page's address, `https://jiraldcalusay.github.io/job-tracker/tip.html`. People get the button with the next version in the store. `npm run package` refuses if the page isn't online yet.
+
+The page has a second box, for a QR code that GCash, Maya and bank apps can scan, which stays hidden until there is one. [GCash for Business](https://gcash.com/business/msme/micro) gives solo entrepreneurs a code in their business's name (GCash says a verified GCash account is enough). Use that, not your personal code, which shows your own name. Save its picture as `docs/assets/tip-qr.png`, cropped to the code and its white edge, then take `hidden` off the box and `data-todo` off the picture.
+
+Keep calling them tips: in the Philippines, asking the public for donations to charity needs a [permit from the DSWD](https://newsinfo.inquirer.net/2362865/dswd-urges-public-to-check-for-permit-before-donating).
+
 ## Writing with AI
 
 Cover letters and the rest are written by a small server, two [Supabase Edge Functions](https://supabase.com/docs/guides/functions) in `supabase/functions/`, that check the user's credits and ask Claude (`claude-opus-5-5`). `ai` in `extension/cloud-config.js` shows or hides all of it. It's `true`; until the server is deployed you can add a resume (a Word or text file, or pasted), but a PDF can't be read and pressing Write says the server hasn't been set up. To give the extension to others without the server, build the store package with `npm run package -- --no-ai`: it turns writing off in the zip only. The posting's text is kept either way. It needs [Saving to an account](#saving-to-an-account-supabase) set up first.
@@ -196,11 +218,11 @@ npm run package           # dist/jobsave-<version>.zip, the file to upload to th
 npm run package -- --no-ai   # the same, with writing turned off in the zip (extension/ keeps its setting)
 ```
 
-`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key, or has `ai: true` while the writing server isn't deployed (it asks the server first). It only says so when feedback by email isn't set up, since the form then offers an email. Raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). Fill in `extension/links.js` (the tip page; the website and privacy policy are in already) before a release; blank ones aren't shown.
+`npm run package` refuses to build if `extension/cloud-config.js` holds a secret key, or has `ai: true` while the writing server isn't deployed (it asks the server first). It only says so when feedback by email isn't set up, since the form then offers an email. Raise `version` in `extension/manifest.json` before each upload (the stores refuse a version they already have). It also refuses when a page `extension/links.js` leads to isn't online (404); one left blank there isn't shown in Jobsave.
 
 The `test/` folder is not part of this repository, so `npm test` works only in a copy that has it.
 
-**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Edge Add-ons listing and the tip page). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs og-image`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
+**The landing page** is `docs/`: plain HTML, CSS and a little JavaScript, no build step. Its pictures of Jobsave are HTML too, with made-up jobs: when the table, the board, Stats, the reminders, the card or the feedback form changes, change them as well. To put it online with GitHub Pages: the repository's **Settings > Pages**, **Deploy from a branch**, branch `main`, folder `/docs`. Before that, give its links their addresses: each one still to fill in is `href="#"` with `data-todo="…"` (the Edge Add-ons listing; the tip page has steps of its own, see [Tips](#tips)). The privacy policy is `docs/privacy.html`, which the landing page, Settings > About and the store listing link to: when what Jobsave reads, keeps or sends changes, change it and its date too. Its own address (GitHub Pages) is in four tags of its `<head>` (canonical link, `og:url`, `og:image`, `twitter:image`) and in `extension/links.js` (`home`, the Jobsave page’s **Website** button); if it moves, to a domain of its own for example, change them together. Its share picture, `docs/assets/og-image.png`, is drawn from `design/og-image/og-image.html` by `node design/og-image/render.mjs og-image`. The job sites’ logos under “Where Apply is detected” are one-colour symbols at the end of `index.html`’s sprite (`logo-…`), each its owner’s trademark; to change one, replace its symbol.
 
 **The free template** is on its own page, `docs/job-application-tracker-template.html`, for people who search for a job tracker spreadsheet. `npm run build:template` writes the file itself (`docs/assets/job-application-tracker-template.xlsx`) from the extension's columns, statuses and colors. The page's pictures are HTML, with made-up jobs; its share picture is drawn by `node design/og-image/render.mjs og-template`. A new page goes in `docs/sitemap.xml` too.
 
@@ -232,5 +254,5 @@ To fill the table with made-up jobs, open the Jobsave page with `?dev` at the en
 | `src/Bookmarklet.js` | Reads job details from a page (copied to `extension/extractor.js`) |
 | `src/Job.js` | Clean-up rules: links, salary, duplicates (copied to `extension/job.js`) |
 | `src/Brand.js` | The logo (Keepsake: a J whose dot is a bookmark): its path and colors. The extension build draws the pages' J, the toolbar icons and the app icon from it, and the landing page's icons |
-| `docs/` | The website: the landing page (`index.html`, `styles.css`, `script.js`), the free template's page (`job-application-tracker-template.html`), the privacy policy (`privacy.html`), and `sitemap.xml`, the list of pages for search engines; `docs/assets` holds its fonts and icons (copied by the build), the template and the share pictures |
+| `docs/` | The website: the landing page (`index.html`, `styles.css`, `script.js`), the free template's page (`job-application-tracker-template.html`), the privacy policy (`privacy.html`), the tip page (`tip.html`), and `sitemap.xml`, the list of pages for search engines; `docs/assets` holds its fonts and icons (copied by the build), the template and the share pictures |
 | `store/`, `design/store/` | The Chrome Web Store listing's text (`listing.md`) and pictures (`images/`), and the pages and script that draw the pictures |

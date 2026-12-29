@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jobsave: free job application tracker for JobStreet, Indeed and LinkedIn</title>
-<meta name="description" content="Jobsave saves every job you apply to when you click Apply on JobStreet, Indeed or LinkedIn. Edit, sort and export the list to Excel. Free, no account needed.">
+<meta name="description" content="Jobsave saves every job you apply to when you click Apply on JobStreet, Indeed or LinkedIn. A list, a board, stats and reminders. Free, no account needed.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
@@ -52,6 +52,12 @@
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="2.25" y="3.75" width="6" height="16.5" rx="1.5"/><rect x="11.25" y="3.75" width="6" height="10.5" rx="1.5"/><path d="M21.75 5.25v6"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.75 20.25v-7.5M9.75 20.25V3.75M15.75 20.25v-10.5M21.75 20.25v-4.5"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.25a6 6 0 0 0-12 0c0 6.75-2.25 8.25-2.25 8.25h16.5S18 15 18 8.25"/><path d="M13.73 20.25a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21.75 14.25a2.25 2.25 0 0 1-2.25 2.25H8.25l-4.5 4.5v-15a2.25 2.25 0 0 1 2.25-2.25h13.5a2.25 2.25 0 0 1 2.25 2.25z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M18.75 21.75 12 17.25l-6.75 4.5V4.5a2.25 2.25 0 0 1 2.25-2.25h9a2.25 2.25 0 0 1 2.25 2.25z"/></symbol>
+  <symbol id="i-calendar-plus" viewBox="0 0 24 24"><path d="M20.25 12.75v-6.75a2.25 2.25 0 0 0-2.25-2.25H6a2.25 2.25 0 0 0-2.25 2.25v12a2.25 2.25 0 0 0 2.25 2.25h6.75M15.75 2.25v3M8.25 2.25v3M3.75 9.75h16.5M18.75 15.75v6M15.75 18.75h6"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2.25" y="3.75" width="19.5" height="4.5" rx="1.5"/><path d="M3.75 8.25v9.75a2.25 2.25 0 0 0 2.25 2.25h12a2.25 2.25 0 0 0 2.25-2.25V8.25M9.75 12.75h4.5"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8"/></symbol>
+  <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.35-4.35"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></symbol>
   <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -107,6 +113,7 @@
     <nav class="nav" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#how">How it works</a>
+      <a href="#after">After you apply</a>
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -179,6 +186,7 @@
           <div class="win app mini">
             <div class="app-top">
               <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
+              <span class="views"><span class="on"><svg class="i"><use href="#i-table"/></svg></span><span><svg class="i"><use href="#i-board"/></svg></span><span><svg class="i"><use href="#i-chart"/></svg></span></span>
               <span class="app-search"><svg class="i"><use href="#i-search"/></svg>Search jobs</span>
             </div>
             <div class="grid">
@@ -275,7 +283,7 @@
         <li class="step">
           <span class="step-n">3</span>
           <h3>Open your list any time</h3>
-          <p>Update statuses, add notes and interview dates, and export.</p>
+          <p>Update statuses, add notes and interview dates, and see it as a table, a board or in numbers.</p>
           <div class="step-art art-statuses" aria-hidden="true">
             <span class="mini-row"><b class="badge" style="--hue:35">NA</b><span class="pill tone-blue">Interview scheduled</span></span>
             <span class="mini-row"><b class="badge" style="--hue:40">UH</b><span class="pill tone-offer">Offer</span></span>
@@ -321,6 +329,7 @@
           <ul class="fine">
             <li>The salary is saved when the posting states one. Things like “13th month pay” aren’t mistaken for a salary.</li>
             <li>The work setup is On-site, Remote or Hybrid, and a contact email is saved when the description has one.</li>
+            <li>The posting’s text is kept with the job, so you can still read it after the site takes it down.</li>
             <li>New jobs start as Waiting for response. Add the contact person, interview date and notes whenever you like.</li>
           </ul>
         </div>
@@ -329,6 +338,7 @@
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-briefcase"/></svg>Job title</dt><dd>AI Engineer</dd></div>
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>Source</dt><dd>Jobstreet</dd></div>
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Job posting link</dt><dd class="mono">ph.jobstreet.com/job/88412345</dd></div>
+          <div><dt><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg>The posting’s text</dt><dd class="one-line">Join our product team to build and ship machine learning features.</dd></div>
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-banknote"/></svg>Salary range</dt><dd>₱90,000 – ₱120,000</dd></div>
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Work setup</dt><dd>Hybrid</dd></div>
           <div><dt><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>Date applied</dt><dd><time data-days="0" datetime="2026-12-11">Dec 11, 2026</time></dd></div>
@@ -411,6 +421,7 @@
             <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
             <span class="views"><span class="on"><svg class="i"><use href="#i-table"/></svg><b>Table</b></span><span><svg class="i"><use href="#i-board"/></svg><b>Board</b></span><span><svg class="i"><use href="#i-chart"/></svg><b>Stats</b></span></span>
             <span class="app-top-actions">
+              <span class="ghost g-feedback"><svg class="i"><use href="#i-message"/></svg>Feedback</span>
               <span class="ghost"><svg class="i"><use href="#i-help"/></svg>How to add jobs</span>
               <span class="ghost icon-only"><svg class="i"><use href="#i-settings"/></svg></span>
             </span>
@@ -497,7 +508,7 @@
             <span class="tab-add"><svg class="i"><use href="#i-plus"/></svg></span>
             <span class="tab on">Local<svg class="i"><use href="#i-chevron-down"/></svg></span>
             <span class="tab">Abroad<svg class="i"><use href="#i-chevron-down"/></svg></span>
-            <span class="hints">Click a cell to edit <i>·</i> <kbd>Enter</kbd> save <i>·</i> <kbd>Esc</kbd> cancel <i>·</i> <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move</span>
+            <span class="hints">Click a cell to edit <i>·</i> <kbd>Enter</kbd> save <i>·</i> <kbd>Esc</kbd> cancel <i>·</i> <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move <i>·</i> <kbd>Ctrl+Z</kbd> undo</span>
           </div>
         </div>
         <figcaption class="sr-only">An example of the Jobsave list: five made-up jobs in a sheet called Local, with columns for company, job title, status, date applied, interview date, salary range, work setup and source. A favorite, ML Engineer at Umbrella Health with the status Offer, is pinned at the top.</figcaption>
@@ -517,21 +528,6 @@
           </p>
         </li>
         <li>
-          <svg class="i" aria-hidden="true"><use href="#i-board"/></svg>
-          <h3>See it as a board</h3>
-          <p>A column for each stage, from To apply to Offer. Drag a job along as you hear back.</p>
-        </li>
-        <li>
-          <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
-          <h3>Reminders</h3>
-          <p>A notification before an interview, and when an application has waited two weeks for a reply. You choose which, and how long.</p>
-        </li>
-        <li>
-          <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>
-          <h3>See how it’s going</h3>
-          <p>Your applications week by week, how many got a reply, and which sites the replies came from.</p>
-        </li>
-        <li>
           <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
           <h3>Search, filter and sort</h3>
           <p>Find a job by any word, show one status at a time, and sort by any column.</p>
@@ -549,14 +545,199 @@
         <li>
           <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>
           <h3>A trash, just in case</h3>
-          <p>Deleted jobs go to the trash, where you can restore them. Ctrl+Z takes back your last changes.</p>
+          <p>Deleted jobs go to the trash, where you can restore them or delete them for good.</p>
         </li>
       </ul>
       <p class="features-note">You can also move, resize and hide columns, and choose comfortable or compact rows.</p>
     </div>
   </section>
 
-  <!-- 5. Other ways to add a job -->
+  <!-- 5. After you apply: the board, Stats and reminders. The pictures copy the extension's own (board.js, stats.js,
+       Settings > Reminders), with made-up jobs; the board has the list's five and five more -->
+  <section class="band band-tint" id="after" aria-labelledby="after-title">
+    <div class="wrap">
+      <p class="eyebrow">After you apply</p>
+      <h2 id="after-title">See where every application stands.</h2>
+      <p class="lede">Switch your list to a board, with a column for each stage. Drag a job along as you hear back, or click it for its details.</p>
+
+      <figure class="list-figure">
+        <div class="win app big" aria-hidden="true">
+          <div class="app-top">
+            <span class="wordmark"><svg class="wordmark-mark"><use href="#j"/></svg>obsave</span>
+            <span class="views"><span><svg class="i"><use href="#i-table"/></svg><b>Table</b></span><span class="on"><svg class="i"><use href="#i-board"/></svg><b>Board</b></span><span><svg class="i"><use href="#i-chart"/></svg><b>Stats</b></span></span>
+            <span class="app-top-actions">
+              <span class="ghost g-feedback"><svg class="i"><use href="#i-message"/></svg>Feedback</span>
+              <span class="ghost"><svg class="i"><use href="#i-help"/></svg>How to add jobs</span>
+              <span class="ghost icon-only"><svg class="i"><use href="#i-settings"/></svg></span>
+            </span>
+          </div>
+          <div class="board">
+            <div class="lane">
+              <div class="lane-head"><b>To apply</b><i>2</i></div>
+              <div class="lane-cards">
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:219">TT</b><span>Tailspin Toys</span><svg class="i fav"><use href="#i-star"/></svg></span>
+                  <b class="card-title">UX Designer</b>
+                  <span class="card-line">Remote</span>
+                  <span class="card-foot"><span class="pill tone-gray">To apply</span><span class="card-date">Saved <time data-days="-1" data-short datetime="2026-12-10">Dec 10</time></span></span>
+                </div>
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:218">AW</b><span>Adventure Works</span></span>
+                  <b class="card-title">DevOps Engineer</b>
+                  <span class="card-line">₱95,000 – ₱115,000 · Hybrid</span>
+                  <span class="card-foot"><span class="pill tone-pink">Applying</span><span class="card-date"><time data-days="0" data-short datetime="2026-12-11">Dec 11</time></span></span>
+                </div>
+              </div>
+            </div>
+            <div class="lane">
+              <div class="lane-head"><b>Applied</b><i>3</i></div>
+              <div class="lane-cards">
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:239">G</b><span>Globex</span></span>
+                  <b class="card-title">Data Engineer</b>
+                  <span class="card-line">₱70,000 – ₱85,000 · Remote</span>
+                  <span class="card-foot"><span class="pill tone-amber">Waiting for response</span><span class="card-date"><time data-days="-3" data-short datetime="2026-12-08">Dec 8</time></span></span>
+                </div>
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:278">I</b><span>Initech</span></span>
+                  <b class="card-title">QA Lead</b>
+                  <span class="card-line">₱60,000 – ₱75,000 · On-site</span>
+                  <span class="card-foot"><span class="pill tone-cyan">Applied</span><span class="card-date"><time data-days="-8" data-short datetime="2026-12-03">Dec 3</time></span></span>
+                </div>
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:282">WW</b><span>Wide World Importers</span></span>
+                  <b class="card-title">Data Analyst</b>
+                  <span class="card-line">On-site</span>
+                  <span class="card-foot"><span class="pill tone-amber">Waiting for response</span><span class="card-date"><time data-days="-16" data-short datetime="2026-11-25">Nov 25</time><i class="hint due">16d</i></span></span>
+                </div>
+              </div>
+            </div>
+            <div class="lane">
+              <div class="lane-head"><b>Interview</b><i>2</i></div>
+              <div class="lane-cards">
+                <div class="job-card hover">
+                  <span class="card-top"><b class="badge" style="--hue:35">NA</b><span>Northwind Analytics</span></span>
+                  <b class="card-title">AI Engineer</b>
+                  <span class="card-line">₱90,000 – ₱120,000 · Hybrid</span>
+                  <span class="card-foot"><span class="pill tone-blue">Interview scheduled</span><span class="card-date"><time data-days="2" data-short datetime="2026-12-13">Dec 13</time><i class="hint">in 2d</i></span></span>
+                  <svg class="cursor" viewBox="0 0 20 24" width="17" height="20"><path d="M2 1.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6.2z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                </div>
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:312">P</b><span>Proseware</span></span>
+                  <b class="card-title">Backend Developer</b>
+                  <span class="card-line">₱80,000 – ₱95,000 · Remote</span>
+                  <span class="card-foot"><span class="pill tone-indigo">Interviewed</span><span class="card-date"><time data-days="-4" data-short datetime="2026-12-07">Dec 7</time></span></span>
+                </div>
+              </div>
+            </div>
+            <div class="lane">
+              <div class="lane-head"><b>Offer</b><i>1</i></div>
+              <div class="lane-cards">
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:40">UH</b><span>Umbrella Health</span><svg class="i fav"><use href="#i-star"/></svg></span>
+                  <b class="card-title">ML Engineer</b>
+                  <span class="card-line">₱100,000 – ₱130,000 · Hybrid</span>
+                  <span class="card-foot"><span class="pill tone-offer">Offer</span><span class="card-date"><time data-days="-9" data-short datetime="2026-12-02">Dec 2</time></span></span>
+                </div>
+              </div>
+            </div>
+            <div class="lane">
+              <div class="lane-head"><b>Closed</b><i>2</i></div>
+              <div class="lane-cards">
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:237">H</b><span>Hooli</span></span>
+                  <b class="card-title">Frontend Developer</b>
+                  <span class="card-line">₱55,000 – ₱70,000 · Remote</span>
+                  <span class="card-foot"><span class="pill tone-red">Rejected</span><span class="card-date"><time data-days="-14" data-short datetime="2026-11-27">Nov 27</time></span></span>
+                </div>
+                <div class="job-card">
+                  <span class="card-top"><b class="badge" style="--hue:308">L</b><span>Litware</span></span>
+                  <b class="card-title">Business Analyst</b>
+                  <span class="card-line">On-site</span>
+                  <span class="card-foot"><span class="pill tone-gray">Withdrawn</span><span class="card-date"><time data-days="-30" data-short datetime="2026-11-11">Nov 11</time></span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="app-foot">
+            <span class="tab-add"><svg class="i"><use href="#i-plus"/></svg></span>
+            <span class="tab on">Local<svg class="i"><use href="#i-chevron-down"/></svg></span>
+            <span class="tab">Abroad<svg class="i"><use href="#i-chevron-down"/></svg></span>
+            <span class="hints">Drag a job to another column to change its status <i>·</i> click it for its details</span>
+          </div>
+        </div>
+        <figcaption class="sr-only">An example of the board: ten made-up jobs in five columns, To apply, Applied, Interview, Offer and Closed. Each job is a card with its company, title, salary, work setup, status and date. An interview in two days is marked in blue, and an application that has waited 16 days for a reply in amber.</figcaption>
+      </figure>
+
+      <div class="shows">
+        <div class="show">
+          <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>
+          <h3>See how your search is going</h3>
+          <p>Your applications week by week, how many got a reply and how soon, and which sites the replies came from.</p>
+          <figure class="show-art stats-art">
+            <div class="st-in" aria-hidden="true">
+              <div class="st-tiles">
+                <div class="st-tile"><span>Applications</span><b>24</b><i>4 this week</i></div>
+                <div class="st-tile"><span>Heard back</span><b>11</b><i>46%, usually in about 9 days</i></div>
+                <div class="st-tile"><span>Interviews</span><b>5</b><i>1 coming up</i></div>
+              </div>
+              <div class="st-card">
+                <div class="st-head"><b>Applications a week</b><span>Show as table</span></div>
+                <div class="wk-chart">
+                  <div class="wk-plot">
+                    <span class="wk-line" style="bottom:0%">0</span><span class="wk-line" style="bottom:25%">1</span><span class="wk-line" style="bottom:50%">2</span><span class="wk-line" style="bottom:75%">3</span><span class="wk-line" style="bottom:100%">4</span>
+                    <span class="wk-col"></span><span class="wk-col"></span><span class="wk-col"></span><span class="wk-col"><i style="height:50%"></i></span><span class="wk-col"><i style="height:25%"></i></span><span class="wk-col"><i style="height:75%"></i></span><span class="wk-col"><i style="height:50%"></i></span><span class="wk-col"><i style="height:75%"></i></span><span class="wk-col"><i style="height:75%"></i></span><span class="wk-col"><i style="height:100%"></i><b style="bottom:100%">4</b></span><span class="wk-col"><i style="height:50%"></i></span><span class="wk-col"><i style="height:100%"></i><b style="bottom:100%">4</b></span>
+                  </div>
+                  <div class="wk-names"><span><time data-week="-11" datetime="2026-09-20">Sep 20</time></span><span><time data-week="-10" datetime="2026-09-27">Sep 27</time></span><span><time data-week="-9" datetime="2026-10-04">Oct 4</time></span><span><time data-week="-8" datetime="2026-10-11">Oct 11</time></span><span><time data-week="-7" datetime="2026-10-18">Oct 18</time></span><span><time data-week="-6" datetime="2026-10-25">Oct 25</time></span><span><time data-week="-5" datetime="2026-11-01">Nov 1</time></span><span><time data-week="-4" datetime="2026-11-08">Nov 8</time></span><span><time data-week="-3" datetime="2026-11-15">Nov 15</time></span><span><time data-week="-2" datetime="2026-11-22">Nov 22</time></span><span><time data-week="-1" datetime="2026-11-29">Nov 29</time></span><span><time data-week="0" datetime="2026-12-06">Dec 6</time></span></div>
+                </div>
+              </div>
+            </div>
+            <figcaption class="sr-only">An example of Stats, from a longer search: 24 applications, 4 of them this week; 11 heard back, which is 46%, usually in about 9 days; 5 interviews, 1 coming up; and a chart of the applications in each of the last 12 weeks.</figcaption>
+          </figure>
+        </div>
+        <div class="show">
+          <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
+          <h3>Know when to follow up</h3>
+          <p>A notification the day before an interview and on the day, and one when an application has waited 14 days for a reply. You choose which, and how many days.</p>
+          <figure class="show-art notes-art">
+            <div class="nt-in" aria-hidden="true">
+              <div class="nt-list">
+                <div class="nt"><span class="nt-tile"><svg><use href="#j-tile"/></svg></span><div><b>Interview tomorrow</b><span>AI Engineer — Northwind Analytics</span></div></div>
+                <div class="nt"><span class="nt-tile"><svg><use href="#j-tile"/></svg></span><div><b>No reply in 14 days</b><span>Data Analyst — Wide World Importers</span><span>Time to follow up?</span></div></div>
+              </div>
+              <div class="nt-set">
+                <div><span>Interviews</span><i class="nt-switch"></i></div>
+                <div><span>Applications without a reply</span><i class="nt-switch"></i></div>
+                <div><span>Days without a reply</span><span class="seg"><span>7</span><span>10</span><span class="on">14</span><span>21</span><span>30</span></span></div>
+                <p>Reminders show once a day, from 7 in the morning, while your browser is open.</p>
+              </div>
+            </div>
+            <figcaption class="sr-only">An example: two notifications, “Interview tomorrow” for AI Engineer at Northwind Analytics, and “No reply in 14 days, time to follow up?” for Data Analyst at Wide World Importers. Under them, their settings: a switch for each kind, and 7, 10, 14, 21 or 30 days without a reply.</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <ul class="features features-3">
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg>
+          <h3>Everything about a job</h3>
+          <p>Open it for the posting’s text, your notes, and the date of every status change and follow-up.</p>
+        </li>
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-calendar-plus"/></svg>
+          <h3>Interviews in your calendar</h3>
+          <p>Add an interview to Google Calendar from the job’s details. The event opens filled in, for you to check and save.</p>
+        </li>
+        <li>
+          <svg class="i" aria-hidden="true"><use href="#i-list-checks"/></svg>
+          <h3>Several jobs at once</h3>
+          <p>Tick the jobs and pick their status. Changed your mind? Ctrl+Z takes back your last changes.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 6. Other ways to add a job -->
   <section class="band" id="other-ways" aria-labelledby="other-title">
     <div class="wrap">
       <p class="eyebrow">Other ways to add a job</p>
@@ -566,7 +747,7 @@
         <li>
           <svg class="i" aria-hidden="true"><use href="#i-mouse"/></svg>
           <h3>Right-click the page</h3>
-          <p>Choose Jobsave → Add this job, or Save for later if you haven’t applied yet.</p>
+          <p>Choose Jobsave → Add this job, on any site.</p>
         </li>
         <li>
           <svg class="i way-j" aria-hidden="true"><use href="#j"/></svg>
@@ -584,10 +765,51 @@
           <p>In your list, type in what you know.</p>
         </li>
       </ul>
+      <div class="later">
+        <div class="later-copy">
+          <svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg>
+          <h3>Not applying yet? Save it for later.</h3>
+          <p>Right-click the page and choose Jobsave → Save for later, or use the toolbar button. The job waits under To apply. When you click Apply on it, Jobsave marks it as applied instead of adding it twice.</p>
+        </div>
+        <figure class="later-art">
+          <div class="later-row" aria-hidden="true">
+            <div class="jcard jcard-sm">
+              <div class="jc-head">
+                <span class="jc-tile"><svg><use href="#j-tile"/></svg></span>
+                <div class="jc-titles">
+                  <div class="jc-heading">Saved for later</div>
+                  <div class="jc-where"><span>Sheet:</span><span>Local</span></div>
+                </div>
+              </div>
+              <div class="jc-job">
+                <span class="badge" style="--hue:219">TT</span>
+                <div class="jc-what"><div class="jc-title">UX Designer</div><div class="jc-meta">Tailspin Toys</div></div>
+              </div>
+            </div>
+            <svg class="i art-arrow"><use href="#i-arrow-right"/></svg>
+            <span class="apply">Apply now<svg class="cursor" viewBox="0 0 20 24" width="17" height="20"><path d="M2 1.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6.2z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+            <svg class="i art-arrow"><use href="#i-arrow-right"/></svg>
+            <div class="jcard jcard-sm">
+              <div class="jc-head">
+                <span class="jc-tile"><svg><use href="#j-tile"/></svg></span>
+                <div class="jc-titles">
+                  <div class="jc-heading">Marked as applied</div>
+                  <div class="jc-where"><span>Sheet:</span><span>Local</span></div>
+                </div>
+              </div>
+              <div class="jc-job">
+                <span class="badge" style="--hue:219">TT</span>
+                <div class="jc-what"><div class="jc-title">UX Designer</div><div class="jc-meta">Tailspin Toys</div></div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="sr-only">An example. Jobsave’s card says “Saved for later” for UX Designer at Tailspin Toys. After a click on Apply now, the card says “Marked as applied”.</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
-  <!-- 6. Works with Google Sheets -->
+  <!-- 7. Works with Google Sheets -->
   <section class="band band-surface" id="google-sheets" aria-labelledby="sheets-title">
     <div class="wrap sheets-grid">
       <div>
@@ -616,6 +838,13 @@
               <p>In Google Sheets, choose File → Download → Comma-separated values (.csv), then Import CSV in Jobsave. Columns are matched by name, and dates such as <span class="keys">2026-11-28</span>, <span class="keys">11/28/2026</span> and <span class="keys">Nov 28, 2026</span> are understood.</p>
             </div>
           </li>
+          <li>
+            <svg class="i" aria-hidden="true"><use href="#i-archive"/></svg>
+            <div>
+              <h3>Keep a full backup</h3>
+              <p>One file with every sheet and each job’s posting, notes and history. Restore it on another computer, and only what’s missing is added.</p>
+            </div>
+          </li>
         </ul>
         <p class="sheets-link">Rather keep a spreadsheet? <a class="text-link" href="job-application-tracker-template.html">Get our free template<svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></p>
       </div>
@@ -638,7 +867,7 @@
     </div>
   </section>
 
-  <!-- 7. Privacy -->
+  <!-- 8. Privacy -->
   <section class="band" id="privacy" aria-labelledby="privacy-title">
     <div class="wrap">
       <p class="eyebrow">Privacy</p>
@@ -667,17 +896,17 @@
         <li>
           <svg class="i" aria-hidden="true"><use href="#i-download"/></svg>
           <h3>Yours to take, or to delete</h3>
-          <p>Export your list any time, and delete your account in Settings.</p>
+          <p>Export your list or download a full backup any time, and delete your account in Settings.</p>
         </li>
       </ul>
       <p class="privacy-link"><a class="text-link" href="privacy.html">Read the privacy policy<svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></p>
     </div>
   </section>
 
-  <!-- 8. FAQ -->
+  <!-- 9. FAQ, and how to write to Jobsave -->
   <section class="band band-surface" id="faq" aria-labelledby="faq-title">
     <div class="wrap faq-grid">
-      <div>
+      <div class="faq-head">
         <p class="eyebrow">FAQ</p>
         <h2 id="faq-title">Common questions</h2>
       </div>
@@ -688,7 +917,7 @@
         </details>
         <details>
           <summary>Does it save jobs I only look at?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-          <p>No. Only jobs you click Apply on, or add yourself.</p>
+          <p>No. Only jobs you click Apply on, or add yourself. To keep one you haven’t applied to yet, choose Save for later.</p>
         </details>
         <details>
           <summary>Which sites does it work on?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
@@ -716,7 +945,7 @@
         </details>
         <details>
           <summary>Will it remind me to follow up?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-          <p>Yes. Applications without a reply for two weeks are marked in your list, and a notification tells you once. Interviews get one the day before and one on the day. You can change or switch these off in Settings.</p>
+          <p>Yes. Applications without a reply for two weeks are marked in your list, and a notification tells you once. Interviews get one the day before and one on the day. They show while your browser is open, and you can change them or switch them off in Settings.</p>
         </details>
         <details>
           <summary>Can I keep using Google Sheets?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
@@ -730,15 +959,25 @@
           <summary>What happens if I remove the extension?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
           <p>The list in the browser goes with it. If you’re signed in, it’s still in your account; if not, download a backup first, in Settings.</p>
         </details>
-        <details>
-          <summary>Something isn’t working. How do I tell you?<svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
-          <p>Click Feedback at the top of your list. Your message goes straight to Jobsave’s inbox, and you can ask for a reply. You can also write to <a href="mailto:jobsave.app@gmail.com">jobsave.app@gmail.com</a>.</p>
-        </details>
+      </div>
+      <div class="ask">
+        <h3>Something not right, or missing?</h3>
+        <p>Click Feedback at the top of your list. Your message goes straight to Jobsave’s inbox, and you can ask for a reply. You can also write to <a href="mailto:jobsave.app@gmail.com">jobsave.app@gmail.com</a>.</p>
+        <figure class="ask-art">
+          <div class="fb" aria-hidden="true">
+            <b>Send feedback</b>
+            <span class="seg"><span>A problem</span><span class="on">An idea</span><span>Something else</span></span>
+            <span class="fb-label">Your message</span>
+            <span class="fb-text">Could it also notice Apply on my university’s job board?</span>
+            <span class="fb-row"><span class="jc-btn">Cancel</span><span class="jc-btn primary">Send</span></span>
+          </div>
+          <figcaption class="sr-only">The feedback form: what it’s about (a problem, an idea or something else), your message, and Send.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
 
-  <!-- 9. Closing call to action -->
+  <!-- 10. Closing call to action -->
   <section class="band cta" aria-labelledby="cta-title">
     <div class="wrap cta-inner">
       <span class="cta-tile" aria-hidden="true"><svg><use href="#j-tile"/></svg></span>
@@ -759,7 +998,7 @@
       <a href="job-application-tracker-template.html">Free tracker template</a>
       <a href="privacy.html">Privacy policy</a>
       <a href="mailto:jobsave.app@gmail.com">Contact</a>
-      <a href="#" data-todo="TIP_URL"><svg class="i tip" aria-hidden="true"><use href="#i-heart"/></svg>Leave a tip</a>
+      <a href="tip.html"><svg class="i tip" aria-hidden="true"><use href="#i-heart"/></svg>Leave a tip</a>
     </nav>
   </div>
   <div class="wrap foot-legal">

@@ -12,6 +12,9 @@
  *
  * The Feedback form ships either way: without its server (supabase/feedback.sql) it offers an email
  * instead, so that is only a note here.
+ *
+ * The pages links.js leads to (the website, the tip page, the privacy policy) have to be online: one
+ * that answers 404 would be a dead button for everyone until the next version, so it refuses then too.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,6 +77,20 @@ if (url && !refused) {
     if (!ready) console.warn('Note: feedback by email isn\'t set up yet (README, "Feedback by email"). Until it is, the Feedback form offers to write an email instead.');
   } catch (e) {
     console.warn("Note: couldn't check whether feedback by email is set up (" + e.message + ').');
+  }
+}
+
+const links = fs.readFileSync(path.join(SRC, 'links.js'), 'utf8');
+for (const [, name, address] of refused ? [] : links.matchAll(/^ *(\w+): *'(https:[^']+)'/gm)) {
+  try {
+    const { status } = await fetch(address, { method: 'HEAD', signal: AbortSignal.timeout(10000) });
+    if (status !== 404) continue;
+    console.error('extension/links.js: ' + name + ' leads to ' + address + ', and there\'s no such page (404).\n' +
+      'Put it online first (push docs/), or leave that address blank.');
+    process.exitCode = 1;
+    refused = true;
+  } catch (e) {
+    console.warn("Note: couldn't check " + address + ' (' + e.message + ').');
   }
 }
 

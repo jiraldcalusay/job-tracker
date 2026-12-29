@@ -21,23 +21,26 @@ body { display: flex; flex-direction: column; min-height: 100%; background: var(
 .views button { display: inline-flex; align-items: center; gap: 6px; height: 28px; }
 .views .icon { width: 15px; height: 15px; }
 /* a narrow (or zoomed-in) window: the buttons keep only their icons, in three steps, so Settings stays on
-   screen; their names stay for screen readers, and their tooltips say them */
-@media (max-width: 960px) {
+   screen; their names stay for screen readers, and their tooltips say them. Each step comes where the bar with
+   every button in it, Leave a tip too, stops fitting beside a scrollbar. */
+@media (max-width: 1020px) {
   .views .btn-label, :is(#homeLink, #tipLink, #feedbackBtn) .btn-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #homeLink, #tipLink, #feedbackBtn { width: 34px; padding: 0; }
 }
-@media (max-width: 640px) {
+@media (max-width: 680px) {
   #helpBtn .btn-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #helpBtn { width: 34px; padding: 0; }
 }
-@media (max-width: 540px) {
+@media (max-width: 560px) {
   #settingsBtn .btn-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #settingsBtn { width: 34px; padding: 0; }
   .topbar { gap: 8px; }
   .views { margin-left: 0; }
 }
-@media (max-width: 420px) { /* those two are in Settings > About as well */
-  #homeLink, #tipLink { display: none; }
+/* these two are in Settings > About as well */
+@media (max-width: 470px) { #tipLink { display: none; } }
+@media (max-width: 430px) {
+  #homeLink { display: none; }
   .topbar { padding: 0 10px; }
   .topbar-actions { gap: 0; }
   .views button { padding: 5px 6px; }
