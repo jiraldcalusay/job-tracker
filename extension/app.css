@@ -138,7 +138,6 @@ body:is([data-view="board"], [data-view="stats"]) .table-only, body[data-view="s
   font-size: 13px; font-variant-numeric: tabular-nums; text-align: center;
 }
 .date-picker .dp-day.out { color: var(--text-3); } /* the days before and after the month */
-.date-picker .dp-day[aria-current="date"] { color: var(--brand); font-weight: 600; }
 /* the date: filled like the selection bar and ticked checkboxes */
 .date-picker .dp-day.on { background: var(--primary); color: var(--primary-text); font-weight: 500; }
 .date-picker .dp-day.on:hover { background: var(--primary-hover); }
