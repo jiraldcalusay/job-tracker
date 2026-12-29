@@ -12,8 +12,8 @@ For 1.21.0. New in it: the board and Stats, reminders and follow-ups, Save for l
 2. **Put the new privacy policy online first** (dated December 29, 2026): push `docs/` to `main`. It says what this version adds: what a feedback message sends and how long it's kept, the link to Google Calendar, each job's history and how tips are paid; and from the versions before, that a career page's **Submit application** button counts as applying, and that the card checks where a form's buttons are.
 3. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.21.0.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
 4. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
-5. **On the Store listing tab,** paste the description again and replace the five screenshots.
-6. **On the Privacy practices tab,** paste the single purpose and the justifications again (all but **scripting** and **unlimitedStorage** changed). The boxes ticked under Data usage stay the same; the table below says why, with two judgement calls about the Feedback form.
+5. **On the Store listing tab,** paste the description again, replace screenshots 2 to 5 (the first one is the same), and change the Support URL.
+6. **On the Privacy practices tab,** paste the single purpose and the justifications again (all but **scripting** and **unlimitedStorage** changed). The boxes ticked under Data usage stay the same; the table below says why, with two judgement calls about the Feedback form. **On the Test instructions tab,** paste the instructions again.
 7. **Submit for review.** People keep the version they have until the new one is approved; then Chrome updates it by itself, and their lists stay. Nobody is asked for a permission again: this version needs no new ones, and Chrome counts the two new addresses, `au.seek.com` and `nz.seek.com` (where SEEK moved), with the SEEK addresses Jobsave already has.
 
 ## Before you submit (the first release, done)
@@ -217,20 +217,17 @@ It's `docs/privacy.html`, and it holds the Limited Use statement the store asks 
 
 ## Test instructions tab
 
+The box takes 500 characters. Leave the username and password blank.
+
 ```text
-No account or sign-in is needed to test Jobsave.
+No account or sign-in is needed.
 
-1. Open a job posting on a supported job site, for example any job on https://ph.jobstreet.com/.
-2. Click the posting's Apply button. Jobsave saves the job and shows an "Added to Jobsave" card in the bottom right corner of the page, with Undo and Open Jobsave.
-3. Click Open Jobsave (or the toolbar icon, then Open Jobsave) to see the job in the list. Click any cell to edit it.
-4. On any other page, right-click and choose Jobsave > Add this job, or press Alt+Shift+J.
-5. Table, Board and Stats, at the top left, show the same jobs in three ways. Settings > Reminders > Test shows a sample reminder.
+1. Open any job on https://ph.jobstreet.com/ and click Apply. Jobsave saves the job and shows an "Added to Jobsave" card at the bottom right.
+2. Click Open Jobsave on the card to see the job in the list. Click a cell to edit it.
+3. On any other page: right-click > Jobsave > Add this job.
+4. Table, Board and Stats (top left) show the same jobs.
 
-Feedback, at the top right, sends a message to the developer's inbox.
-
-Signing in with Google (Settings > Account) is optional: it copies the list to the user's account so it can be opened on another computer.
-
-Access to all sites is optional and is requested only after the user agrees. It lets Jobsave show its card on a company's own site when an application moves on there.
+Optional: Google sign-in (Settings > Account), and access to all sites.
 ```
 
 ## Review
@@ -258,7 +255,23 @@ job applications
 career tracker
 ```
 
-- **Publish:** paste the test instructions above into **Notes for certification**.
+- **Publish:** paste this into **Notes for certification** (or the shorter test instructions above, if it doesn't fit):
+
+```text
+No account or sign-in is needed to test Jobsave.
+
+1. Open a job posting on a supported job site, for example any job on https://ph.jobstreet.com/.
+2. Click the posting's Apply button. Jobsave saves the job and shows an "Added to Jobsave" card in the bottom right corner of the page, with Undo and Open Jobsave.
+3. Click Open Jobsave (or the toolbar icon, then Open Jobsave) to see the job in the list. Click any cell to edit it.
+4. On any other page, right-click and choose Jobsave > Add this job, or press Alt+Shift+J.
+5. Table, Board and Stats, at the top left, show the same jobs in three ways. Settings > Reminders > Test shows a sample reminder.
+
+Feedback, at the top right, is for writing to the developer.
+
+Signing in with Google (Settings > Account) is optional: it copies the list to the user's account so it can be opened on another computer.
+
+Access to all sites is optional and is requested only after the user agrees. It lets Jobsave show its card on a company's own site when an application moves on there.
+```
 
 Certification takes up to seven business days.
 
@@ -322,18 +335,13 @@ Still **No**: the writing server returns plain text, never code.
 
 ### Test instructions
 
-Add this to the end:
+Replace the text in the Test instructions tab with this (the box takes 500 characters):
 
 ```text
-Writing (optional, needs a Google sign-in; new accounts get three free credits):
-1. Open Jobsave, then Settings > Account > Sign in with Google.
-2. Settings > Resume: paste the sample resume below.
-3. Save a job with Apply (step 2 above), or add one with Add manually and paste any job posting into its Job details > Posting.
-4. Right-click the job's row > Write a cover letter > Write a cover letter. The letter appears in under a minute and is kept with the job.
+Main feature, no sign-in: open any job on https://ph.jobstreet.com/, click Apply, then Open Jobsave on the card.
 
-Sample resume:
-Ana Reyes, Quezon City
-Experience: Frontend Developer, Example Corp, 2022 to now. Built the customer dashboard in React and TypeScript, and cut its load time by half.
-Education: BS Computer Science, Example State University, 2022.
-Skills: React, TypeScript, CSS, accessibility testing.
+Writing (needs a Google sign-in; 3 free credits):
+1. Settings > Account > Sign in with Google.
+2. Settings > Resume: type "Ana Reyes. Frontend Developer, Example Corp, 2022 to now. React, TypeScript, CSS."
+3. In the list, right-click the job > Write a cover letter > Write a cover letter. It's kept with the job.
 ```
