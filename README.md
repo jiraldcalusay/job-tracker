@@ -140,19 +140,14 @@ What people send with **Feedback** goes to a function in the same Supabase proje
 1. **Make a free Resend account** at [resend.com](https://resend.com/signup) with the address the messages should go to, `jobsave.app@gmail.com`. It has to be that one: without a domain of your own, Resend sends only to the address the account was made with. The free plan sends up to 100 mails a day; the form stops at 60.
 2. **Make a key** there, under **API Keys**, with the permission **Sending access**, and copy it: it's shown only once. Never put it in this folder, since the repository and the extension are public.
 3. **Run [`supabase/feedback.sql`](supabase/feedback.sql):** in the Supabase dashboard, **SQL Editor > New query**, paste the whole file and click **Run**. It's safe to run again.
-4. **Give the project the key:** in another new query, paste this with your key in it, and click **Run**. It goes into Supabase's Vault, which keeps it encrypted. Then delete the query, so the key isn't kept there as text. (The dashboard's own page for the Vault works too: the secret's name is `resend_api_key`.)
-
-   ```sql
-   select vault.create_secret('re_your_key', 'resend_api_key');
-   ```
-
+4. **Give the project the key:** on the Supabase dashboard's Vault page (under **Integrations**), add a secret named `resend_api_key` with your key as its value. The Vault keeps it encrypted. Running `select vault.create_secret('re_your_key', 'resend_api_key');` in the SQL Editor does the same, but the key can then stay readable in the saved query and in the project's logs.
 5. **Send yourself a message** with the form. It should arrive within a minute. If Gmail put it in Spam, open it there and click **Report not spam**.
 
 **Against abuse:** a sender gets 3 messages in 10 minutes and 10 a day, and everyone together 60 a day; other websites can't send through their visitors' browsers; a message is plain text of up to 2,000 characters; and mail goes only to the address in `feedback_mail`, whatever the message says. The limits hold in the database, so changing the extension doesn't get around them. A sender is known only by a scrambled form of their internet address, cleared after a day.
 
 **Reading them later:** Table Editor > `feedback`. Messages stay there for 12 months. A mail that failed is tried again every hour, up to 5 times in all, and `mail_error` says why it failed.
 
-**To change the key,** run `select vault.update_secret(id, 're_new_key') from vault.secrets where name = 'resend_api_key';`. **To switch the form off,** run `revoke execute on function public.send_feedback from anon, authenticated;` (the form then offers an email); running `feedback.sql` again switches it back on.
+**To change the key,** edit the secret `resend_api_key` on the Vault page. **To switch the form off,** run `revoke execute on function public.send_feedback from anon, authenticated;` (the form then offers an email); running `feedback.sql` again switches it back on.
 
 On Supabase's free plan, a project that is hardly used for a week can be [paused](https://supabase.com/kb/faqs/platform/free-project-pausing): signing in, the account and Feedback stop until you click **Resume project** in the dashboard. Supabase sends an email before it does that.
 

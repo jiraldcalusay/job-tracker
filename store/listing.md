@@ -8,7 +8,7 @@ Redraw the pictures with `node design/store/render.mjs` after the extension's lo
 
 For 1.21.0. New in it: the board and Stats, reminders and follow-ups, Save for later, each job's history, Ctrl+Z, backups and the Feedback form. It also has everything in 1.20.1 to 1.20.3, which were never uploaded: jobs saved properly on every site Jobsave lists, its card in front of an application form that opens over the page, and asking for a rating once someone has saved about ten jobs.
 
-1. **Set up feedback by email** (README, "Feedback by email") and send yourself a message. This can also wait: until then the form offers to write an email instead.
+1. **Check that feedback by email works** (README, "Feedback by email"; set up and tried on December 29, 2026). If it ever stops, the form offers to write an email instead.
 2. **Put the new privacy policy online first** (dated December 29, 2026): push `docs/` to `main`. It says what this version adds: what a feedback message sends and how long it's kept, the link to Google Calendar, each job's history and how tips are paid; and from the versions before, that a career page's **Submit application** button counts as applying, and that the card checks where a form's buttons are.
 3. **Build the package:** `npm run package -- --no-ai` writes `dist/jobsave-1.21.0.zip`. Each upload needs a higher `version` in `extension/manifest.json` than the one in the store.
 4. **Upload it:** in the [dashboard](https://chrome.google.com/webstore/devconsole), open Jobsave > **Package** > **Upload New Package**, and choose the zip.
